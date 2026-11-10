@@ -20,6 +20,8 @@ PRD moves under done/.
 - [09 Demo home polish](prds/09-demo-home-polish/) — implemented
 - [10 Guide quality](prds/10-guide-quality/) — signed
 - [11 Demo prep](prds/11-demo-prep/) — signed
+- [12 Review context](prds/12-review-context/) — draft
+- [13 Review resources](prds/13-review-resources/) — draft
 
 ## Status
 
