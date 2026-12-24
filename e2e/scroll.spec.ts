@@ -196,7 +196,8 @@ for (const tab of ["guide", "diff"] as const) {
       for (let i = 0; i < 5; i++) main.scrollTop += middle(handle) - middle(head);
       const top = document.elementFromPoint(handle.getBoundingClientRect().left + 2, middle(head));
       return {
-        apart: Math.round(middle(handle) - middle(head)),
+        // Math.round gives -0 just above the middle, which is not equal to 0.
+        apart: Math.abs(Math.round(middle(handle) - middle(head))),
         top: top?.closest(".file-head, .split-handle")?.className ?? top?.className,
       };
     });

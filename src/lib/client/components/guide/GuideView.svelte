@@ -5,6 +5,7 @@
   import type { ReviewDiff } from "$lib/shared/contracts/persistence";
   import { guidePresentsWalkthrough } from "$lib/shared/domain/overview";
   import {
+    chapterNumbers,
     guideFileKey,
     markViewed,
     selectGuidePath,
@@ -21,7 +22,8 @@
   import GuideChapter from "./GuideChapter.svelte";
   import GuideOpening from "./GuideOpening.svelte";
   import GuideToc from "./GuideToc.svelte";
-  import { chaptersForNav, fileId, readGuideSpy, sectionId } from "./project";
+  import { chapterLinks, chaptersForNav, fileId, readGuideSpy, sectionId } from "./project";
+  import type { FileChapters } from "../code/project";
 
   let {
     guide,
@@ -69,6 +71,7 @@
       : null,
   );
   const split = $derived(splitPaths(chapters));
+  const numbers = $derived(chapterNumbers(guide.chapters));
   const selectedChapter = $derived(
     chapters.find((chapter) => chapter.id === session.selectedChapterId) || chapters[0],
   );
@@ -86,6 +89,12 @@
 
   function fileKey(chapterId: string, path: string): string {
     return guideFileKey(path, split.has(path) ? chapterId : undefined);
+  }
+
+  function alsoIn(chapterId: string, path: string): FileChapters | undefined {
+    const others = (numbers.get(path) ?? []).filter((n) => guide.chapters[n - 1].id !== chapterId);
+    if (!others.length) return undefined;
+    return { lead: "Also in", links: chapterLinks(guide.chapters, others, path, jumpFile) };
   }
 
   $effect(() => {
@@ -115,7 +124,7 @@
     }
   }
 
-  function jumpFile(chapterId: string, path: string, id: string): void {
+  export function jumpFile(chapterId: string, path: string, id: string): void {
     session.selectedChapterId = chapterId;
     session.selectedGuidePath = path;
     session.selectedDiffPath = path;
@@ -282,6 +291,7 @@
               if (session.tocOpen) requestAnimationFrame(() => revealCurrentToc());
             }}
             {fileKey}
+            {alsoIn}
             onviewed={onFileViewed}
             ontoggle={toggleCollapsed}
             onchapterReviewed={onChapterReviewed}

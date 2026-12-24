@@ -2037,8 +2037,70 @@ main {
   white-space: nowrap;
 }
 
-.file-head .stats {
+.file-head .rest,
+.file-head .right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-head .right {
   margin-left: auto;
+}
+
+.file-head .also {
+  font-family: var(--sans);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.file-head .also a {
+  color: inherit;
+  text-decoration-color: var(--faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.file-head .also a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* The chapters sit right after the path. A long path is cut off first. When less
+   than 200px is left for it, what follows moves to a line of its own. The toggle
+   hangs in the padding, so that line starts under the path. */
+.file-head:has(.also) {
+  flex-wrap: wrap;
+  padding-left: 40px;
+}
+
+.file-head:has(.also) > .chevron {
+  margin-left: -28px;
+}
+
+/* The path grows to its full length before the rest gets any space. */
+.file-head:has(.also) > .path,
+.file-head:has(.also) > .file-title {
+  flex: 999 1 200px;
+  max-width: max-content;
+}
+
+.file-head:has(.also) > .rest {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+
+.file-head .also ~ .right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .file-head:has(.also) > .path,
+  .file-head:has(.also) > .file-title {
+    flex-basis: 100%;
+    max-width: none;
+  }
 }
 
 .stub,

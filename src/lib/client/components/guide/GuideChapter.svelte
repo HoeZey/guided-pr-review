@@ -2,7 +2,7 @@
   import type { GuideV1 } from "$lib/shared/contracts/guide";
   import CodeFile from "../code/CodeFile.svelte";
   import DiffStats from "../code/DiffStats.svelte";
-  import { fileDiffStats, pathParts } from "../code/project";
+  import { fileDiffStats, pathParts, type FileChapters } from "../code/project";
   import { formatCopy, type DiffLayout } from "$lib/shared/domain/guide-view";
   import {
     headerThreads,
@@ -30,6 +30,7 @@
     onjumpFile,
     ontoggleToc,
     fileKey,
+    alsoIn,
     onviewed,
     ontoggle,
     onchapterReviewed,
@@ -49,6 +50,7 @@
     onjumpFile: (chapterId: string, path: string, id: string) => void;
     ontoggleToc: () => void;
     fileKey: (chapterId: string, path: string) => string;
+    alsoIn: (chapterId: string, path: string) => FileChapters | undefined;
     onviewed: (chapterId: string, path: string, viewed: boolean) => void;
     ontoggle: (chapterId: string, path: string) => void;
     onchapterReviewed: (chapterId: string, viewed: boolean) => void;
@@ -150,6 +152,7 @@
           viewed={session.viewed.has(fileKey(chapter.id, file.path))}
           stage
           {theme}
+          also={alsoIn(chapter.id, file.path)}
           headerThreads={slots ? headerThreads(slots, fileOffset + i) : []}
           afterThreads={(hunkIndex, itemIndex, side) =>
             slots ? threadsAfter(slots, fileOffset + i, hunkIndex, itemIndex, side) : []}

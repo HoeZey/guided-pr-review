@@ -10,6 +10,7 @@ import {
   selectGuidePath,
   serializeViewed,
   splitPaths,
+  chapterNumbers,
   unmarkViewed,
   wordSegments,
   pairWordDiff,
@@ -506,4 +507,16 @@ test("formatCopy renders paragraphs, code, and bold without raw HTML", () => {
     html,
     "<p>Pin <code>SNAPSHOT</code>.</p><p>Then <strong>rebuild</strong>.<br>Keep &lt;script&gt;.</p>",
   );
+});
+
+test("chapterNumbers gives the Guide's chapter numbers for each path", () => {
+  const numbers = chapterNumbers([
+    { files: [{ path: "a.py" }, { path: "a.py" }] },
+    { files: [{ path: "b.py" }] },
+    { files: [{ path: "a.py" }] },
+  ]);
+  assert.deepEqual([...numbers], [
+    ["a.py", [1, 3]],
+    ["b.py", [2]],
+  ]);
 });

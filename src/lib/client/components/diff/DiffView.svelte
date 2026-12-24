@@ -1,9 +1,12 @@
 <script lang="ts">
   import type { FileChange, GuideV1 } from "$lib/shared/contracts/guide";
-  import { filesForDiff, fileTree } from "$lib/shared/domain/guide-view";
+  import { chapterNumbers, filesForDiff, fileTree } from "$lib/shared/domain/guide-view";
+  import { guidePresentsWalkthrough } from "$lib/shared/domain/overview";
   import { headerThreads, projectComposerAnchor, projectInlineThreads, threadsAfter } from "$lib/shared/domain/comment-slots";
   import { composerSession } from "$lib/client/state/composer.svelte";
   import CodeFile from "../code/CodeFile.svelte";
+  import type { FileChapters } from "../code/project";
+  import { chapterLinks } from "../guide/project";
   import { prefs } from "$lib/client/state/preferences.svelte";
   import { resizeRail } from "$lib/client/browser/interaction";
   import {
@@ -20,7 +23,13 @@
     guide,
     files,
     visible = true,
-  }: { guide: GuideV1; files?: FileChange[]; visible?: boolean } = $props();
+    onopenchapter = () => {},
+  }: {
+    guide: GuideV1;
+    files?: FileChange[];
+    visible?: boolean;
+    onopenchapter?: (chapterId: string, path: string, id: string) => void;
+  } = $props();
 
   const rows = $derived(files ?? filesForDiff(guide));
   const tree = $derived(fileTree(rows.map((row) => row.path)));
@@ -32,6 +41,17 @@
       ? session.selectedDiffPath
       : (rows[0]?.path ?? null),
   );
+  // A review without a guide has no chapters to name.
+  const numbers = $derived(
+    chapterNumbers(guidePresentsWalkthrough(guide) ? guide.chapters : []),
+  );
+
+  function explainedIn(path: string): FileChapters | undefined {
+    const list = numbers.get(path);
+    if (!list) return undefined;
+    return { lead: "Explained in", links: chapterLinks(guide.chapters, list, path, onopenchapter) };
+  }
+
   const viewed = $derived(session.viewed);
   const collapsed = $derived(session.collapsed);
   const collapsedDirs = $derived(session.collapsedDirs);
@@ -117,6 +137,7 @@
         collapsed={collapsed.has(file.path)}
         viewed={viewed.has(file.path)}
         theme={prefs.theme}
+        also={explainedIn(file.path)}
         headerThreads={headerThreads(slots, i)}
         afterThreads={(hunkIndex, itemIndex, side) => threadsAfter(slots, i, hunkIndex, itemIndex, side)}
         commentable={threadSession.hosted}

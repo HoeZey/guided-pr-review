@@ -77,6 +77,12 @@ export function pathParts(path: string): { name: string; dir: string } {
   return i < 0 ? { name: path, dir: "" } : { name: path.slice(i + 1), dir: path.slice(0, i) };
 }
 
+/** The other places a file is in, as its header names them. */
+export type FileChapters = {
+  lead: "Also in" | "Explained in";
+  links: { number: number; title: string; href: string; open: () => void }[];
+};
+
 function splitRowUnchanged(row: SplitRow): boolean {
   const types = [row.left?.type, row.right?.type].filter((t): t is string => Boolean(t));
   return types.length > 0 && types.every((t) => t === "context");

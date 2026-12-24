@@ -4,7 +4,7 @@ import type { ReviewDiff } from "$lib/shared/contracts/persistence";
 import { pullRequestSyncKey } from "$lib/shared/contracts/provenance";
 import { guideSpyFileIndex } from "$lib/shared/domain/guide-view";
 import { catalogItemByKey, sourceCommitMoved, stripHeads } from "$lib/shared/domain/overview";
-import { fileDiffStats } from "../code/project";
+import { fileDiffStats, type FileChapters } from "../code/project";
 
 export const OMITTED_CHAPTER_ID = "__omitted__";
 
@@ -89,6 +89,20 @@ export function chaptersForNav(data: Pick<GuideV1, "chapters" | "omitted">): Gui
     });
   }
   return list;
+}
+
+/** Links to a file in each of these chapters, by the numbers the Guide shows. */
+export function chapterLinks(
+  chapters: GuideV1["chapters"],
+  numbers: number[],
+  path: string,
+  open: (chapterId: string, path: string, id: string) => void,
+): FileChapters["links"] {
+  return numbers.map((number) => {
+    const chapter = chapters[number - 1];
+    const id = fileId(chapter.id, chapter.files.findIndex((file) => file.path === path));
+    return { number, title: chapter.title, href: `#${id}`, open: () => open(chapter.id, path, id) };
+  });
 }
 
 export function progressParts(index: number, total: number): { idx: string; tot: string } {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { HOME_PATH, reviewLandingTab } from "$lib/shared/domain/overview";
   import { projectDiscussionThreads } from "$lib/shared/domain/comment-slots";
   import { commentsEnabled, type HomePageData, type ReviewPageData, type ReviewTab } from "$lib/shared/page-data";
@@ -37,6 +37,7 @@
   let { data }: { data: HomePageData | ReviewPageData } = $props();
 
   let displayOpen = $state(false);
+  let guideView = $state<ReturnType<typeof GuideView>>();
   let openedCommentsFor = $state<string | null>(null);
 
   const view = $derived(data.kind);
@@ -108,6 +109,13 @@
       bindReview(review.reviewId, review.guide ?? {}, undefined, review.tab);
     }
     setTab(next);
+  }
+
+  /** A hidden element cannot be scrolled to, so show Guide first. */
+  async function openInGuide(chapterId: string, path: string, id: string): Promise<void> {
+    selectTab("guide");
+    await tick();
+    guideView?.jumpFile(chapterId, path, id);
   }
 
   function pickLayout(next: "unified" | "split"): void {
@@ -259,13 +267,14 @@
   {:else if review}
     {#if review.guide}
       <GuideView
+        bind:this={guideView}
         guide={review.guide}
         diff={review.diff}
         catalog={review.catalog}
         outdatedWarning={review.outdatedWarning}
         hidden={tab !== "guide"}
       />
-      <DiffView guide={review.guide} files={review.diff?.files} visible={tab === "diff"} />
+      <DiffView guide={review.guide} files={review.diff?.files} visible={tab === "diff"} onopenchapter={openInGuide} />
     {/if}
     {#if tab === "review"}
       <nav aria-label="Code Review">

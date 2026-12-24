@@ -11,7 +11,7 @@
   import UnchangedGap from "./UnchangedGap.svelte";
   import UnifiedRow from "./UnifiedRow.svelte";
   import CommentStack from "./CommentStack.svelte";
-  import { fileDiffStats, languageFor, lineNumberDigits, projectHunkLines } from "./project";
+  import { fileDiffStats, languageFor, lineNumberDigits, projectHunkLines, type FileChapters } from "./project";
   import { resizeSplit, syncSplitCommentSpacers, syncSplitScroll } from "$lib/client/browser/interaction";
 
   let {
@@ -26,6 +26,7 @@
     headerThreads = [],
     afterThreads = () => [],
     commentable = false,
+    also,
     headerComposer = false,
     afterComposer = () => false,
     ontoggle,
@@ -42,6 +43,7 @@
     headerThreads?: CommentThread[];
     afterThreads?: (hunkIndex: number, itemIndex: number, side: CommentSlotSide) => CommentThread[];
     commentable?: boolean;
+    also?: FileChapters;
     headerComposer?: boolean;
     afterComposer?: (hunkIndex: number, itemIndex: number, side: CommentSlotSide) => boolean;
     ontoggle?: (path: string) => void;
@@ -89,6 +91,7 @@
     {collapsed}
     {viewed}
     {stats}
+    {also}
     {commentable}
     ontoggle={() => ontoggle?.(file.path)}
     onviewed={(next) => onviewed?.(file.path, next)}

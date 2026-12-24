@@ -189,14 +189,19 @@ export function shownDiffCounts(s: { additions: number; deletions: number }): {
   return out;
 }
 
-export function splitPaths(chapters: { files: { path: string }[] }[]): Set<string> {
-  const counts = new Map<string, number>();
-  for (const chapter of chapters) {
+/** The chapters that hold each path, numbered as the Guide shows them. */
+export function chapterNumbers(chapters: { files: { path: string }[] }[]): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  chapters.forEach((chapter, index) => {
     for (const path of new Set(chapter.files.map((file) => file.path))) {
-      counts.set(path, (counts.get(path) ?? 0) + 1);
+      out.set(path, [...(out.get(path) ?? []), index + 1]);
     }
-  }
-  return new Set([...counts].filter(([, count]) => count > 1).map(([path]) => path));
+  });
+  return out;
+}
+
+export function splitPaths(chapters: { files: { path: string }[] }[]): Set<string> {
+  return new Set([...chapterNumbers(chapters)].filter(([, list]) => list.length > 1).map(([path]) => path));
 }
 
 export function guideFileKey(path: string, chapterId?: string): string {

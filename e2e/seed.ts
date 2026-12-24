@@ -9,6 +9,7 @@ export const SEED_REVIEWS = {
   draft: "seed-draft",
   merged: "seed-merged",
   local: "seed-local",
+  manyChapters: "seed-many-chapters",
 } as const;
 
 const HOUR = 3_600_000;
@@ -130,7 +131,10 @@ const manifest = file("package.json", "json", [
   ]),
 ]);
 
-const guideFiles = [rounding, invoice, manifest];
+// No diff, so its header shows no counts.
+const lockfile = { path: "package-lock.json", stub: true };
+
+const guideFiles = [rounding, invoice, manifest, lockfile];
 
 const twoChapters = [
   {
@@ -138,16 +142,25 @@ const twoChapters = [
     kind: "core",
     title: "Round half even at the till",
     why: "`roundToCents` now hands off to `bankersRound`, so **ties** go to the even cent. Read this chapter first.",
-    files: [rounding, invoice],
+    files: [rounding, invoice, lockfile],
   },
   {
     id: "release",
     kind: "glue",
     title: "Release the change",
     why: "The version moves, and the helper behind `roundToCents` ships with it.",
-    files: [rounding, manifest],
+    files: [rounding, manifest, lockfile],
   },
 ];
+
+// Long lists of chapters in the file headers.
+const tenChapters = Array.from({ length: 10 }, (_, index) => ({
+  id: `step-${index + 1}`,
+  kind: "core",
+  title: `Step ${index + 1}`,
+  why: "One more place that rounds.",
+  files: [rounding, lockfile],
+}));
 
 const smallFile = file("src/settings.ts", "typescript", [
   hunk(1, "", [
@@ -326,12 +339,19 @@ export function buildSeed(now: number): StoreV1 {
     },
   };
 
+  const manyChapters = {
+    ...local,
+    id: SEED_REVIEWS.manyChapters,
+    guide: { ...local.guide, title: "Round in ten steps", chapters: tenChapters },
+    diff: { sourceCommit: sha("9"), targetCommit: sha("8"), files: [rounding, lockfile] },
+  };
+
   const repositories = [orchard, ledger, lighthouse];
 
   return StoreV1.parse({
     version: 1,
     activeId: SEED_REVIEWS.guide,
-    reviews: [...rows.map((row) => row.review), local],
+    reviews: [...rows.map((row) => row.review), local, manyChapters],
     repositories: repositories.map((repository) => ({ ...repository, origin: false })),
     catalog: repositories.map(({ provider, host, id, owner, name, webUrl }) => ({
       provider,
