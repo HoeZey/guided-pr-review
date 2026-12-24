@@ -529,6 +529,12 @@ textarea::placeholder {
   background: var(--accent-dim);
 }
 
+.home-search-none p {
+  margin: 0;
+  padding: 20px 0;
+  color: var(--muted);
+}
+
 .home-group {
   display: grid;
   gap: 10px;
@@ -833,6 +839,10 @@ header {
   flex: 0 0 auto;
   margin-left: auto;
   justify-content: flex-end;
+}
+
+#app[data-view="home"] .header-left {
+  flex: 0 0 auto;
 }
 
 .brand {
@@ -1349,6 +1359,15 @@ main {
   margin-bottom: 12px;
 }
 
+.home-search {
+  position: relative;
+  flex: 0 1 380px;
+  min-width: 0;
+  /* With the bar's own gap the field starts 40px after the title. */
+  margin-left: 28px;
+}
+
+.home-search svg,
 .tree-filter svg {
   position: absolute;
   top: 9px;
@@ -1357,6 +1376,7 @@ main {
   pointer-events: none;
 }
 
+.home-search input,
 .tree-filter input {
   display: block;
   width: 100%;
@@ -1367,6 +1387,17 @@ main {
   background: var(--bg-code);
   color: var(--text);
   font-size: 14px;
+}
+
+.home-search input {
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 860px) {
+  .home-search {
+    flex: 1;
+    margin-left: 0;
+  }
 }
 
 .tree-dir {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Search from "@lucide/svelte/icons/search";
   import { onMount, tick } from "svelte";
   import { HOME_PATH, reviewLandingTab } from "$lib/shared/domain/overview";
   import { projectDiscussionThreads } from "$lib/shared/domain/comment-slots";
@@ -10,6 +11,7 @@
     resizeRail,
     spyCurrent,
   } from "$lib/client/browser/interaction";
+  import { homeUi } from "$lib/client/state/home.svelte";
   import { prefs, setDiffMode, setHideUnchanged, setTheme } from "$lib/client/state/preferences.svelte";
   import {
     adoptLegacyTab,
@@ -123,6 +125,15 @@
     setDiffMode(next, tab);
   }
 
+  function clearSearchOnEscape(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || !homeUi.search) return;
+    // The browser empties a search field on Escape by itself, also during a composition.
+    event.preventDefault();
+    // That Escape belongs to the input method. Safari marks it with key code 229 only.
+    if (event.isComposing || event.keyCode === 229) return;
+    homeUi.search = "";
+  }
+
   function toggleTheme(): void {
     displayOpen = true;
     setTheme(nextTheme);
@@ -163,6 +174,19 @@
           <DiffStats additions={review.guide.additions ?? 0} deletions={review.guide.deletions ?? 0} />
         {/if}
       </div>
+      {#if data.kind === "home" && data.status === "ok"}
+        <div class="home-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            data-home-search
+            placeholder="Search title, number, author or branch"
+            aria-label="Search pull requests"
+            bind:value={homeUi.search}
+            onkeydown={clearSearchOnEscape}
+          />
+        </div>
+      {/if}
       <div class="header-actions">
         {#if data.kind === "home" && data.status === "ok"}
           <HomeActions {data} />

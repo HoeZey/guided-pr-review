@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { projectHomeOverview } from "$lib/shared/domain/overview";
+  import { projectHomeOverview, searchHomeGroups } from "$lib/shared/domain/overview";
   import type { HomePageData } from "$lib/shared/page-data";
   import {
     homeListed,
@@ -30,11 +30,16 @@
   const listed = $derived(homeListed(data));
   const configured = $derived(homeRepositories(data));
   const overview = $derived(projectHomeOverview(listed.reviews, listed.catalog));
+  const searching = $derived(homeUi.search.trim() !== "");
+  const groups = $derived(searchHomeGroups(overview.groups, homeUi.search));
   let sectionOpenState = $state<Record<string, boolean>>({});
+  // A search opens every group with a match. Closing one then holds until the query changes.
+  let closedInSearch = $state<Record<string, boolean>>({});
   // Ages are counted from here. The browser rewrites the server's ages when it hydrates.
   let now = $state(Date.now());
 
   function sectionOpen(group: HomeGroup): boolean {
+    if (searching) return !closedInSearch[group.id];
     if (group.id in sectionOpenState) return sectionOpenState[group.id];
     return !group.collapsed;
   }
@@ -45,11 +50,29 @@
     writePref(browserLocalStorage(), HOME_GROUPS_KEY, JSON.stringify(sectionOpenState));
   }
 
-  function onSectionToggle(id: string, event: Event): void {
+  function onSectionToggle(group: HomeGroup, event: Event): void {
     const details = event.currentTarget;
     if (!(details instanceof HTMLDetailsElement)) return;
-    rememberSection(id, details.open);
+    // The browser reports a toggle late, so a search may have removed the group by now.
+    if (!details.isConnected) return;
+    if (searching) {
+      closedInSearch = { ...closedInSearch, [group.id]: !details.open };
+      return;
+    }
+    // Clearing a search reports the restored state too, which is not a choice to remember.
+    if (details.open === sectionOpen(group)) return;
+    rememberSection(group.id, details.open);
   }
+
+  function clearSearch(): void {
+    homeUi.search = "";
+    document.querySelector<HTMLInputElement>("[data-home-search]")?.focus();
+  }
+
+  $effect.pre(() => {
+    void homeUi.search;
+    closedInSearch = {};
+  });
 
   $effect(() => {
     void listed;
@@ -95,12 +118,20 @@
       {#if homeUi.refreshError}
         <p class="home-error" data-refresh-error>{homeUi.refreshError}</p>
       {/if}
-      {#each overview.groups as group (group.id)}
+      <div class="home-search-none" role="status">
+        {#if searching && !groups.length}
+          <p>
+            No pull request matches your search.
+            <button type="button" class="ghost" data-clear-search onclick={clearSearch}>Clear search</button>
+          </p>
+        {/if}
+      </div>
+      {#each groups as group (group.id)}
         <details
           class="home-group"
           class:is-archived={group.collapsed}
           open={sectionOpen(group)}
-          ontoggle={(event) => onSectionToggle(group.id, event)}
+          ontoggle={(event) => onSectionToggle(group, event)}
         >
           <summary>
             <h2>{group.title}</h2>
@@ -118,7 +149,9 @@
           </div>
         </details>
       {:else}
-        <p class="boot">No reviews yet. Add one from MCP.</p>
+        {#if !searching}
+          <p class="boot">No reviews yet. Add one from MCP.</p>
+        {/if}
       {/each}
     </div>
     <RepositoriesPanel

@@ -1233,3 +1233,155 @@ test("the kept error of a removed repository does not mark a healthy one with it
     });
   }
 });
+
+async function renderSearch() {
+  vi.stubGlobal("fetch", homeFetch());
+  const root = renderHome();
+  await tick();
+  const field = root.querySelector<HTMLInputElement>('.header-bar input[type="search"]')!;
+  /** Changes the query before the browser reports which groups that opened or closed. */
+  const typeFast = async (value: string) => {
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+  };
+  const type = async (value: string) => {
+    await typeFast(value);
+    await settleToggles();
+  };
+  const groups = () =>
+    [...root.querySelectorAll<HTMLDetailsElement>(".home-group")].map((group) => ({
+      title: group.querySelector("h2")!.textContent,
+      count: group.querySelector(".home-group-count")!.textContent,
+      open: group.open,
+      cards: [...group.querySelectorAll(".home-card-title")].map((card) => card.textContent),
+    }));
+  return { root, field, type, typeFast, groups };
+}
+
+/** A details element reports a change of its open state one task later. */
+async function settleToggles() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await tick();
+}
+
+const archive = (root: Element) => root.querySelector<HTMLDetailsElement>(".home-group.is-archived")!;
+
+test("Home search leaves the matching cards under groups that count them", async () => {
+  const { field, type, groups } = await renderSearch();
+  expect(field.getAttribute("aria-label")).toBe("Search pull requests");
+  const all = groups();
+
+  await type("work ARCHIVED");
+  expect(groups()).toEqual([
+    { title: "Merged and closed", count: "1", open: true, cards: ["Archived work"] },
+  ]);
+
+  await type("#1102");
+  expect(groups()).toEqual([
+    { title: "Your pull requests", count: "1", open: true, cards: ["Outdated work"] },
+  ]);
+
+  await type("");
+  expect(groups()).toEqual(all);
+});
+
+test("Merged and closed opens for a match and goes back, with nothing remembered", async () => {
+  const { root, type } = await renderSearch();
+  await settleToggles();
+  const stored = localStorage.getItem(HOME_GROUPS_KEY);
+  expect(archive(root).open).toBe(false);
+
+  await type("work");
+  expect(archive(root).open).toBe(true);
+  await type("");
+  expect(archive(root).open).toBe(false);
+  expect(localStorage.getItem(HOME_GROUPS_KEY)).toBe(stored);
+
+  // Closing it during a search holds for that query only.
+  await type("work");
+  archive(root).querySelector("summary")!.click();
+  await settleToggles();
+  expect(archive(root).open).toBe(false);
+  await type("archived");
+  expect(archive(root).open).toBe(true);
+  await type("");
+  expect(archive(root).open).toBe(false);
+  expect(localStorage.getItem(HOME_GROUPS_KEY)).toBe(stored);
+});
+
+test("a group the reviewer closed opens for a match and closes again", async () => {
+  localStorage.setItem(HOME_GROUPS_KEY, JSON.stringify({ "review-requests": false }));
+  const { root, type } = await renderSearch();
+  const first = () => root.querySelector<HTMLDetailsElement>(".home-group")!;
+  expect(first().open).toBe(false);
+  await type("current");
+  expect(first().open).toBe(true);
+  // Closed and reopened during the search, it still goes back.
+  for (let click = 0; click < 2; click += 1) {
+    first().querySelector("summary")!.click();
+    await settleToggles();
+  }
+  await type("");
+  expect(first().open).toBe(false);
+  expect(JSON.parse(localStorage.getItem(HOME_GROUPS_KEY)!)["review-requests"]).toBe(false);
+});
+
+test("a group that left the page before its toggle was reported changes nothing", async () => {
+  const { root, type, typeFast } = await renderSearch();
+  await settleToggles();
+  const stored = localStorage.getItem(HOME_GROUPS_KEY);
+
+  // The search opened it, another query removed it, and the search was cleared.
+  await typeFast("archived");
+  await typeFast("current");
+  await typeFast("");
+  await settleToggles();
+  expect(archive(root).open).toBe(false);
+  expect(localStorage.getItem(HOME_GROUPS_KEY)).toBe(stored);
+
+  // Closed for one query, it still opens for the next one that matches.
+  await type("archived");
+  archive(root).querySelector("summary")!.click();
+  await typeFast("current");
+  await typeFast("archived");
+  await settleToggles();
+  expect(archive(root).open).toBe(true);
+});
+
+test("without a match Home says so, and Clear search or Escape empties the field", async () => {
+  const { root, field, type, groups } = await renderSearch();
+  const all = groups();
+  expect(root.querySelector("[data-clear-search]")).toBeNull();
+
+  await type("zebra");
+  expect(groups()).toEqual([]);
+  expect(root.querySelector('[role="status"].home-search-none')?.textContent).toContain(
+    "No pull request matches your search.",
+  );
+  expect(root.textContent).not.toContain("No reviews yet");
+  const clear = root.querySelector<HTMLButtonElement>("[data-clear-search]")!;
+  expect(clear.textContent).toBe("Clear search");
+  clear.click();
+  await tick();
+  await settleToggles();
+  expect(field.value).toBe("");
+  expect(document.activeElement).toBe(field);
+  expect(groups()).toEqual(all);
+
+  await type("zebra");
+  // This Escape cancels an accent or an input method. Safari marks it with key code 229 only.
+  for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...composing });
+    field.dispatchEvent(escape);
+    await tick();
+    expect(field.value).toBe("zebra");
+    // Without this the browser would still empty the field.
+    expect(escape.defaultPrevented).toBe(true);
+  }
+  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await tick();
+  await settleToggles();
+  expect(field.value).toBe("");
+  expect(groups()).toEqual(all);
+});

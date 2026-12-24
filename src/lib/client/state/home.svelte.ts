@@ -57,6 +57,7 @@ function publishRepositoryError(): void {
 }
 
 export const homeUi = $state({
+  search: "",
   pasteOpen: false,
   repositoriesOpen: false,
   pasteError: null as string | null,
@@ -81,6 +82,7 @@ export function setHomeNavigate(fn: Navigate): void {
 }
 
 export function resetHomeUi(): void {
+  homeUi.search = "";
   homeUi.pasteOpen = false;
   homeUi.repositoriesOpen = false;
   homeUi.pasteError = null;
@@ -110,6 +112,7 @@ export function resetHomeUi(): void {
 }
 
 export function leaveHome(): void {
+  homeUi.search = "";
   homeUi.pasteOpen = false;
   homeUi.repositoriesOpen = false;
   homeUi.pasteError = null;

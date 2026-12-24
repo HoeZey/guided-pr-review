@@ -19,6 +19,8 @@ export type HomeCard = {
   range: string | undefined;
   number?: number;
   author?: string;
+  /** Source and target. Search matches them, the card does not show them. */
+  branches: string[];
   isAuthor: boolean;
   /** Orders every group: the catalog date, else the date the review was added. */
   date: string;
@@ -166,6 +168,9 @@ export function projectHomeCards(reviews: readonly ReviewSummary[]): HomeCard[] 
       title: review.title,
       range: review.pullRequest ? undefined : parseThreeDot(review.range),
       number: review.pullRequest?.number,
+      branches: review.pullRequest
+        ? [review.pullRequest.sourceRef, review.pullRequest.targetRef].map(stripHeads)
+        : (review.range?.split("...") ?? []).map((ref) => stripHeads(ref.trim())),
       isAuthor: false,
       date: review.addedAt,
       additions: review.additions,
@@ -215,6 +220,7 @@ function catalogCard(
     range: undefined,
     number: item.number,
     author: item.author,
+    branches: [item.sourceRef, item.targetRef].map(stripHeads),
     isAuthor: item.isAuthor,
     date: item.updatedAt,
     additions: review?.additions,
@@ -446,6 +452,29 @@ export function projectHomeOverview(
       : [],
   );
   return { lastSynced, catalogErrors, groups };
+}
+
+function matchesSearch(card: HomeCard, words: readonly string[]): boolean {
+  const { repository } = card;
+  // One field per line, so that a word cannot match across two of them.
+  const text = [
+    card.title,
+    card.number ? `#${card.number}` : "",
+    repository ? `${repository.owner}/${repository.name}` : "",
+    card.author ?? "",
+    ...card.branches,
+  ]
+    .join("\n")
+    .toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+/** The groups holding only the cards that match every typed word. A blank query keeps them all. */
+export function searchHomeGroups(groups: readonly HomeGroup[], query: string): HomeGroup[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return groups
+    .map((group) => ({ ...group, cards: group.cards.filter((card) => matchesSearch(card, words)) }))
+    .filter((group) => group.cards.length > 0);
 }
 
 function parseThreeDot(range: string | undefined): string | undefined {

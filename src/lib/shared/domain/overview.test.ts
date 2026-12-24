@@ -17,6 +17,7 @@ import {
   reviewLandingTab,
   reviewOutdatedWarning,
   reviewPath,
+  searchHomeGroups,
 } from "./overview.ts";
 
 function summary(overrides: Partial<ReviewSummary> = {}): ReviewSummary {
@@ -1028,4 +1029,89 @@ test("cardAge is short on the card and in full for a screen reader", () => {
     assert.deepEqual(cardAge(date, now), { short, full });
   }
   assert.equal(cardAge("", now), undefined);
+});
+
+function searchable() {
+  const pull = {
+    provider: "github" as const,
+    host: "github.com",
+    repository: {
+      id: "repo-orchard",
+      owner: "example-org",
+      name: "orchard",
+      webUrl: "https://github.com/example-org/orchard",
+    },
+    number: 482,
+    title: "Round totals half even",
+    webUrl: "https://github.com/example-org/orchard/pull/482",
+    sourceRef: "refs/heads/feature/banker-rounding",
+    targetRef: "refs/heads/release/spring",
+    sourceCommit: "a".repeat(40),
+    targetCommit: "b".repeat(40),
+    isDraft: false,
+    status: "completed" as const,
+    author: "Robin Vale",
+    isReviewer: false,
+    isAuthor: true,
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  };
+  const saved = (number: number, id: string, title: string) =>
+    summary({
+      id,
+      title,
+      range: undefined,
+      syncKey: `github:github.com:repo-orchard:${number}`,
+      pullRequest: {
+        provider: "github",
+        host: "github.com",
+        repository: { id: "repo-orchard", owner: "example-org", name: "orchard" },
+        number,
+        webUrl: `https://github.com/example-org/orchard/pull/${number}`,
+        targetRef: "refs/heads/main",
+        sourceRef: "refs/heads/bugfix/leap-day",
+      },
+    });
+  return projectHomeOverview(
+    [
+      saved(482, "merged", "Round totals half even"),
+      saved(17, "uncatalogued", "Count the leap day"),
+      summary({ id: "local", title: "Tidy the till", range: "trunk...chore/till-cleanup" }),
+    ],
+    [{ provider: "github", host: "github.com", repository: pull.repository, pullRequests: [pull] }],
+  ).groups;
+}
+
+const found = (query: string) =>
+  searchHomeGroups(searchable(), query).flatMap((group) => group.cards.map((card) => card.id));
+
+test("Home search matches title, number, repository, author and branch names", () => {
+  const cases: [string, string[]][] = [
+    ["totals", ["merged"]],
+    ["482", ["merged"]],
+    ["#482", ["merged"]],
+    ["#17", ["uncatalogued"]],
+    ["orchard", ["uncatalogued", "merged"]],
+    ["example-org/orchard", ["uncatalogued", "merged"]],
+    ["vale", ["merged"]],
+    ["banker-rounding", ["merged"]],
+    ["release/spring", ["merged"]],
+    ["leap-day", ["uncatalogued"]],
+    ["till-cleanup", ["local"]],
+    ["trunk", ["local"]],
+    ["refs/heads", []],
+  ];
+  for (const [query, ids] of cases) assert.deepEqual(found(query), ids, query);
+});
+
+test("Home search needs every word, in any order and any case", () => {
+  assert.deepEqual(found("  VALE   Round "), ["merged"]);
+  assert.deepEqual(found("vale leap"), []);
+});
+
+test("Home search drops groups without a match and keeps all for a blank query", () => {
+  assert.deepEqual(
+    searchHomeGroups(searchable(), "till").map((group) => group.id),
+    ["local-ranges"],
+  );
+  assert.deepEqual(searchHomeGroups(searchable(), "  "), searchable());
 });
