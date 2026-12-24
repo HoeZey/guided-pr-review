@@ -151,3 +151,58 @@ test("a review without a guide says nothing in Diff", async () => {
   expect(root.querySelectorAll(".file-head").length).toBeGreaterThan(0);
   expect(root.querySelector(".file-head .also")).toBeNull();
 });
+
+/** The rows about hidden lines in each file, by file id. */
+const hidden = (root: HTMLElement, selector: string) =>
+  Object.fromEntries(
+    [...root.querySelectorAll<HTMLElement>(selector)].map((el) => [
+      el.id,
+      [...el.querySelectorAll(".hunk-header")].map((row) => row.textContent?.replace(/\s+/g, " ").trim()),
+    ]),
+  );
+
+test("the rows between parts count the hidden lines and, in Guide, link to their chapter", async () => {
+  const data = guide();
+  const parts = (...lines: number[]) => ({
+    path: "src/shared.ts",
+    hunks: lines.map((line) => file("src/shared.ts", line).hunks[0]),
+  });
+  data.chapters[0].files[0] = parts(8, 20);
+  data.chapters[2].files[0] = parts(10, 90);
+  const root = await render(data);
+  expect(hidden(root, ".file.stage")).toMatchObject({
+    "file-one-0": [
+      "7 lines hidden",
+      "11 lines hidden, with changes from chapter 3",
+      "Later lines hidden, with changes from chapter 3",
+    ],
+    "file-three-0": [
+      "9 lines hidden, with changes from chapter 1",
+      "79 lines hidden, with changes from chapter 1",
+    ],
+  });
+  expect(hidden(root, 'section.file:not(.stage)[data-path="src/shared.ts"]')).toEqual({
+    "diff-file-3": ["7 lines hidden", "1 line hidden", "9 lines hidden", "69 lines hidden"],
+  });
+  expect(root.textContent).not.toContain("@@");
+
+  const link = root.querySelector<HTMLAnchorElement>("#file-one-0 .hunk-header a")!;
+  expect(link.textContent).toBe("3");
+  expect(link.title).toBe("Third part");
+  expect(link.getAttribute("href")).toBe("#file-three-0");
+  const scroll = vi.fn();
+  root.querySelector<HTMLElement>("#file-three-0")!.scrollIntoView = scroll;
+  link.click();
+  await tick();
+  expect(scroll).toHaveBeenCalled();
+  expect(session.selectedChapterId).toBe("three");
+});
+
+test("a row with hidden changes from two chapters names both", async () => {
+  const data = guide();
+  data.chapters[0].files[0] = file("src/shared.ts", 40);
+  data.chapters[1].files.push(file("src/shared.ts", 5));
+  data.chapters[2].files[0] = file("src/shared.ts", 6);
+  const root = await render(data);
+  expect(hidden(root, ".file.stage")["file-one-0"]).toEqual(["39 lines hidden, with changes from chapters 2 and 3"]);
+});

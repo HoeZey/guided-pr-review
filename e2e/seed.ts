@@ -136,20 +136,24 @@ const lockfile = { path: "package-lock.json", stub: true };
 
 const guideFiles = [rounding, invoice, manifest, lockfile];
 
+// Two chapters share this file, so each leaves out lines that the other changes.
+const roundingRule = file(rounding.path, rounding.language, rounding.hunks.slice(1));
+const roundingHelper = file(rounding.path, rounding.language, rounding.hunks.slice(0, 1));
+
 const twoChapters = [
   {
     id: "rounding",
     kind: "core",
     title: "Round half even at the till",
     why: "`roundToCents` now hands off to `bankersRound`, so **ties** go to the even cent. Read this chapter first.",
-    files: [rounding, invoice, lockfile],
+    files: [roundingRule, invoice, lockfile],
   },
   {
     id: "release",
     kind: "glue",
     title: "Release the change",
     why: "The version moves, and the helper behind `roundToCents` ships with it.",
-    files: [rounding, manifest, lockfile],
+    files: [roundingHelper, manifest, lockfile],
   },
 ];
 

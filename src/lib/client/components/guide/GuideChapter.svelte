@@ -3,7 +3,7 @@
   import CodeFile from "../code/CodeFile.svelte";
   import DiffStats from "../code/DiffStats.svelte";
   import { fileDiffStats, pathParts, type FileChapters } from "../code/project";
-  import { formatCopy, type DiffLayout } from "$lib/shared/domain/guide-view";
+  import { formatCopy, type ChapterHunks, type DiffLayout } from "$lib/shared/domain/guide-view";
   import {
     headerThreads,
     threadsAfter,
@@ -31,6 +31,7 @@
     ontoggleToc,
     fileKey,
     alsoIn,
+    elsewhere,
     onviewed,
     ontoggle,
     onchapterReviewed,
@@ -51,6 +52,7 @@
     ontoggleToc: () => void;
     fileKey: (chapterId: string, path: string) => string;
     alsoIn: (chapterId: string, path: string) => FileChapters | undefined;
+    elsewhere: (chapterId: string, path: string) => ChapterHunks[];
     onviewed: (chapterId: string, path: string, viewed: boolean) => void;
     ontoggle: (chapterId: string, path: string) => void;
     onchapterReviewed: (chapterId: string, viewed: boolean) => void;
@@ -153,6 +155,7 @@
           stage
           {theme}
           also={alsoIn(chapter.id, file.path)}
+          elsewhere={elsewhere(chapter.id, file.path)}
           headerThreads={slots ? headerThreads(slots, fileOffset + i) : []}
           afterThreads={(hunkIndex, itemIndex, side) =>
             slots ? threadsAfter(slots, fileOffset + i, hunkIndex, itemIndex, side) : []}

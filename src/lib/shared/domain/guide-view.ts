@@ -1,4 +1,5 @@
 import type { FileChange, GuideV1, Hunk } from "../contracts/guide.ts";
+import { sectionText } from "./chapter-refs.ts";
 
 type GuideFiles = Pick<GuideV1, "chapters" | "omitted">;
 
@@ -212,6 +213,82 @@ export function chapterNumbers(chapters: { files: { path: string }[] }[]): Map<s
     }
   });
   return out;
+}
+
+/** A place in one file: the next line on each side. A stored guide need not have the old side. */
+type Place = { old?: number; new: number };
+
+/** One added or removed line, at the place it sits before. */
+type Change = Place & { removed: boolean };
+
+/** Below zero when a comes first. Removed lines in a row differ on the old side only; without it they tie. */
+function comparePlaces(a: Place, b: Place, tie = 0): number {
+  return a.new - b.new || (a.old === undefined || b.old === undefined ? tie : a.old - b.old);
+}
+
+/** Where a hunk starts, the place after its last line, and its changes. Unknown without line numbers. */
+function hunkSpan(hunk: Hunk): { from: Place; to: Place; changes: Change[] } | undefined {
+  let next = hunk.lines.find((line) => line.newLine !== undefined)?.newLine ?? hunk.newStart;
+  if (next === undefined) return undefined;
+  let old = hunk.lines.find((line) => line.oldLine !== undefined)?.oldLine ?? hunk.oldStart;
+  const from = { old, new: next };
+  const changes: Change[] = [];
+  for (const { type, oldLine, newLine } of hunk.lines) {
+    // A line on one side only sits before the next line of the other side.
+    if (type !== "added") old = oldLine ?? old;
+    if (type !== "removed") next = newLine ?? next;
+    if (type !== "context") changes.push({ old, new: next, removed: type === "removed" });
+    if (type !== "added" && old !== undefined) old += 1;
+    if (type !== "removed") next += 1;
+  }
+  return { from, to: { old, new: next }, changes };
+}
+
+export type ChapterHunks = { number: number; hunks: Hunk[] };
+
+/** What one row says is left out: how many lines, under which name, and which chapters change them. */
+export type HiddenRow = { count: number | null; section: string; chapters: number[] };
+
+/**
+ * The lines one file leaves out: a row before each hunk that has any, and the chapters in others
+ * that change lines after the last hunk. The file's length is not stored.
+ */
+export function hiddenRows(
+  hunks: Hunk[],
+  others: ChapterHunks[] = [],
+): { before: (HiddenRow | null)[]; after: number[] } {
+  const spans = hunks.map(hunkSpan);
+  const elsewhere = others.map((other) => ({
+    number: other.number,
+    changes: other.hunks.flatMap((hunk) => hunkSpan(hunk)?.changes ?? []),
+  }));
+  const chaptersWith = (hidden: (change: Change) => boolean) =>
+    elsewhere.filter((other) => other.changes.some(hidden)).map((other) => other.number);
+
+  const before = hunks.map((hunk, i): HiddenRow | null => {
+    const span = spans[i];
+    const section = sectionText(hunk.header).trim();
+    if (!span || (i > 0 && !spans[i - 1])) {
+      return i > 0 || hunk.header ? { count: null, section, chapters: [] } : null;
+    }
+    // Chapter refs can list hunks out of file order, so look for every part above this one.
+    const above = spans.filter(
+      (other, j) => other !== undefined && (comparePlaces(other.from, span.from) || j - i) < 0,
+    );
+    const count = span.from.new - Math.max(1, ...above.map((other) => other!.to.new));
+    if (count <= 0) return null;
+    // Without old-side numbers, a removed line at the start of this part counts as above it.
+    const chapters = chaptersWith(
+      (change) =>
+        above.every((other) => comparePlaces(change, other!.to) >= 0) &&
+        comparePlaces(change, span.from, change.removed ? -1 : 0) < 0,
+    );
+    return { count, section, chapters };
+  });
+
+  if (!spans.length || !spans.every((span) => span !== undefined)) return { before, after: [] };
+  const after = chaptersWith((change) => spans.every((span) => comparePlaces(change, span.to) >= 0));
+  return { before, after };
 }
 
 export function splitPaths(chapters: { files: { path: string }[] }[]): Set<string> {

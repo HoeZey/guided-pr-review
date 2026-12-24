@@ -38,6 +38,20 @@ test("guide: a chapter link scrolls to the file and leaves it open", async ({ pa
   await expect(page.locator("main:not([hidden]) .file[data-collapsed='true']")).toHaveCount(0);
 });
 
+test("guide: a chapter link in a hidden lines row scrolls to the file in that chapter", async ({ page }) => {
+  await openTab(page, "guide");
+  for (const [from, to, title] of [
+    ["rounding", "release", "Release the change"],
+    ["release", "rounding", "Round half even at the till"],
+  ]) {
+    const file = page.locator(`#section-${from} .file[data-path="${PATH}"]`);
+    await file.locator(`.hunk-header a[title="${title}"]`).click();
+    const top = await fromTop(page, to);
+    expect(top, title).toBeGreaterThanOrEqual(-1);
+    expect(top, title).toBeLessThan(80);
+  }
+});
+
 test("a narrow window puts the chapters under the path", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 720 });
   await openTab(page, "guide");

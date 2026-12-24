@@ -2257,12 +2257,36 @@ main {
   padding: 4px 0;
 }
 
+/* The sentence starts where the code starts. The row itself has the font of the
+   code, because --gutter is counted in its digits. */
 .hunk-header {
-  padding: 3px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  padding: 5px 14px 5px calc(2 * var(--gutter) + 18px);
   color: var(--faint);
   background: var(--hunk-bg);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
+}
+
+.file-body:has(> .split) > .hunk-header {
+  padding-left: calc(var(--gutter) + 18px);
+}
+
+.hunk-header > * {
+  font: 500 13px/18px var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.hunk-header > .place {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.hunk-header a,
+.hunk-header .place {
+  color: var(--muted);
 }
 
 .unchanged-gap {
@@ -2287,9 +2311,13 @@ main {
   container-type: inline-size;
 }
 
-.line {
+.line,
+.hunk-header {
   /* Fits the longest line number of the file, with 8px on both sides. */
   --gutter: max(40px, var(--line-digits) * 1ch + 16px);
+}
+
+.line {
   display: grid;
   grid-template-columns: var(--gutter) var(--gutter) 18px minmax(min-content, 1fr);
   min-height: 20px;

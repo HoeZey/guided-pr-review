@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GuideV1 } from "../contracts/guide.ts";
+import { resolveChapterRefs } from "./chapter-refs.ts";
 import {
   collapsedOnDiff,
   filesForDiff,
@@ -11,6 +12,7 @@ import {
   serializeViewed,
   splitPaths,
   chapterNumbers,
+  hiddenRows,
   unmarkViewed,
   wordSegments,
   pairWordDiff,
@@ -550,4 +552,150 @@ test("pruneTree keeps matching files and their folders under the same names", ()
     },
   ]);
   assert.deepEqual(pruneTree(tree, new Set()), []);
+});
+
+/** A hunk at this new-side line; each mark is one line: a space, + or -. */
+function part(newStart: number, marks: string, header = `@@ -${newStart} +${newStart} @@`) {
+  let newLine = newStart;
+  const lines = [...marks].map((mark) => {
+    const type = mark === "+" ? "added" : mark === "-" ? "removed" : "context";
+    return { type, content: "x", ...(mark === "-" ? {} : { newLine: newLine++ }) } as const;
+  });
+  return { header, newStart, lines };
+}
+
+test("hiddenRows counts the new-side lines between parts, and names where they are", () => {
+  const rows = hiddenRows([
+    part(1, "+++++++", "@@ -0,0 +1,7 @@"),
+    part(20, " -+", "@@ -20,2 +20,2 @@ def foo"),
+    part(23, " "),
+    part(23, " "),
+  ]);
+  assert.deepEqual(rows, {
+    before: [null, { count: 12, section: "def foo", chapters: [] }, { count: 1, section: "", chapters: [] }, null],
+    after: [],
+  });
+  assert.equal(hiddenRows([part(5, " ")]).before[0]?.count, 4);
+  // A deleted file has no new side.
+  assert.equal(hiddenRows([part(0, "--")]).before[0], null);
+});
+
+test("hiddenRows names the chapters with changes in the hidden lines and after the last part", () => {
+  const own = [part(10, " + "), part(30, "+")];
+  const rows = hiddenRows(own, [
+    { number: 1, hunks: [part(2, " + ")] },
+    // Context alone is no change.
+    { number: 2, hunks: [part(4, "   ")] },
+    { number: 4, hunks: [part(20, "-"), part(50, "+")] },
+    { number: 5, hunks: [part(31, "-")] },
+  ]);
+  assert.deepEqual(rows.before.map((row) => row?.chapters), [[1], [4]]);
+  assert.deepEqual(rows.after, [4, 5]);
+});
+
+/** One hunk with the numbers of both sides, as the app reads it from git. */
+function numbered(old: number, next: number, marks: string) {
+  const at = { oldStart: old, newStart: next };
+  const lines = [...marks].map((mark) => {
+    if (mark === "+") return { type: "added", content: "x", newLine: next++ } as const;
+    if (mark === "-") return { type: "removed", content: "x", oldLine: old++ } as const;
+    return { type: "context", content: "x", oldLine: old++, newLine: next++ } as const;
+  });
+  return { header: "@@ -1 +1 @@", ...at, lines };
+}
+
+/** What each chapter's rows say, when each owns these ranges of the hunk's changed lines. */
+function rowsByChapter(hunk: ReturnType<typeof numbered>, chapters: [number, number][][]) {
+  const resolved = resolveChapterRefs(
+    [{ path: "a.ts", hunks: [hunk] }],
+    chapters.map((ranges) => ({
+      title: "Title",
+      why: "Why.",
+      refs: ranges.map(([from, to]) => ({ path: "a.ts", from, to })),
+    })),
+  );
+  assert.ok(resolved.ok);
+  const cut = resolved.chapters.map((chapter, i) => ({ number: i + 1, hunks: chapter.files[0].hunks! }));
+  return cut.map((own) => {
+    const { before, after } = hiddenRows(own.hunks, cut.filter((other) => other !== own));
+    return { before: before.map((row) => row && [row.count, ...row.chapters]), after };
+  });
+}
+
+test("hiddenRows puts each removed line of a split run above or below a part, never both", () => {
+  // A deleted file has no new side at all.
+  assert.deepEqual(rowsByChapter(numbered(1, 0, "----"), [[[1, 2]], [[3, 4]]]), [
+    { before: [null], after: [2] },
+    { before: [null], after: [] },
+  ]);
+  assert.deepEqual(rowsByChapter(numbered(7, 7, "   --++   "), [[[1, 1]], [[2, 2]], [[3, 4]]]), [
+    { before: [[6]], after: [2, 3] },
+    { before: [[9, 1]], after: [3] },
+    { before: [[9, 1, 2]], after: [] },
+  ]);
+  assert.deepEqual(rowsByChapter(numbered(7, 7, "   +--   "), [[[2, 2]], [[3, 3]], [[1, 1]]]), [
+    { before: [[10, 3]], after: [2] },
+    { before: [[10, 1, 3]], after: [] },
+    { before: [[6]], after: [1, 2] },
+  ]);
+  // Two runs, with a shown line between them.
+  assert.deepEqual(rowsByChapter(numbered(10, 10, " -- -- "), [[[1, 1], [4, 4]], [[2, 2]], [[3, 3]]]), [
+    { before: [[9], [1, 2, 3]], after: [] },
+    { before: [[10, 1]], after: [1, 3] },
+    { before: [[10, 1, 2]], after: [1] },
+  ]);
+});
+
+test("hiddenRows orders a chapter's own parts of one run of removed lines", () => {
+  // The change between the two parts is not after the last one.
+  assert.deepEqual(rowsByChapter(numbered(7, 7, "   ---"), [[[1, 1], [3, 3]], [[2, 2]]]), [
+    { before: [[6], null], after: [] },
+    { before: [[9, 1]], after: [1] },
+  ]);
+  // Listed out of file order: line 2 is the first part, so the row is there.
+  const [own] = rowsByChapter(numbered(7, 7, "   -----   "), [[[4, 4], [2, 2]], [[1, 1]], [[3, 3]], [[5, 5]]]);
+  assert.deepEqual(own, { before: [null, [9, 2]], after: [4] });
+});
+
+test("hiddenRows does not call a change hidden when this part shows it too", () => {
+  const same = numbered(7, 7, "--");
+  assert.deepEqual(hiddenRows([same], [{ number: 2, hunks: [same] }]), {
+    before: [{ count: 6, section: "", chapters: [] }],
+    after: [],
+  });
+});
+
+test("hiddenRows still works when a guide has no old-side numbers", () => {
+  // Nothing orders removed lines at one place, so the rows on both sides name the chapter.
+  assert.deepEqual(hiddenRows([part(10, "-")], [{ number: 2, hunks: [part(10, "-")] }]), {
+    before: [{ count: 9, section: "", chapters: [2] }],
+    after: [2],
+  });
+  // The numbers on the lines are enough.
+  const line = (old: number) => {
+    const { newStart, lines } = numbered(old, 10, "-");
+    return { newStart, lines };
+  };
+  assert.deepEqual(
+    hiddenRows([line(11)], [
+      { number: 2, hunks: [line(10)] },
+      { number: 3, hunks: [line(12)] },
+    ]),
+    { before: [{ count: 9, section: "", chapters: [2] }], after: [3] },
+  );
+});
+
+test("hiddenRows gives no number when the line numbers are not known", () => {
+  const lines = [{ type: "added", content: "x" } as const];
+  const unknown = { header: "@@ broken @@ def foo", lines };
+  const elsewhere = [{ number: 2, hunks: [part(90, "+")] }];
+  assert.deepEqual(hiddenRows([unknown, part(20, "+")], elsewhere), {
+    before: [
+      { count: null, section: "def foo", chapters: [] },
+      { count: null, section: "", chapters: [] },
+    ],
+    after: [],
+  });
+  // Nothing marks a break before the first part.
+  assert.deepEqual(hiddenRows([{ lines }]).before, [null]);
 });

@@ -32,7 +32,7 @@ type FilePlan =
 
 const PAD = 3;
 
-function sectionText(header: string | undefined): string {
+export function sectionText(header: string | undefined): string {
   if (!header) return "";
   const at = header.indexOf("@@", 2);
   if (at === -1) return "";

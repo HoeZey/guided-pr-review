@@ -1,13 +1,6 @@
 // What only real layout can show: code that scrolls sideways under its line numbers.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { openTab } from "./open-tab.ts";
-
-async function useLayout(page: Page, layout: "unified" | "split") {
-  const split = page.locator("main:not([hidden]) .diff.split");
-  if ((await split.count()) > 0 !== (layout === "split")) await page.keyboard.press("ControlOrMeta+b");
-  if (layout === "split") await expect(split.first()).toBeVisible();
-  else await expect(split).toHaveCount(0);
-}
+import { openTab, useLayout } from "./open-tab.ts";
 
 /** The hunk with the one line that is wider than the screen. It is an added line. */
 function longHunk(page: Page, selector: string): Locator {

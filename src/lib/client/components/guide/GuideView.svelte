@@ -6,6 +6,7 @@
   import { guidePresentsWalkthrough } from "$lib/shared/domain/overview";
   import {
     chapterNumbers,
+    type ChapterHunks,
     guideFileKey,
     markViewed,
     selectGuidePath,
@@ -91,8 +92,19 @@
     return guideFileKey(path, split.has(path) ? chapterId : undefined);
   }
 
+  function otherNumbers(chapterId: string, path: string): number[] {
+    return (numbers.get(path) ?? []).filter((n) => guide.chapters[n - 1].id !== chapterId);
+  }
+
+  function elsewhere(chapterId: string, path: string): ChapterHunks[] {
+    return otherNumbers(chapterId, path).map((number) => ({
+      number,
+      hunks: guide.chapters[number - 1].files.flatMap((file) => (file.path === path ? (file.hunks ?? []) : [])),
+    }));
+  }
+
   function alsoIn(chapterId: string, path: string): FileChapters | undefined {
-    const others = (numbers.get(path) ?? []).filter((n) => guide.chapters[n - 1].id !== chapterId);
+    const others = otherNumbers(chapterId, path);
     if (!others.length) return undefined;
     return { lead: "Also in", links: chapterLinks(guide.chapters, others, path, jumpFile) };
   }
@@ -292,6 +304,7 @@
             }}
             {fileKey}
             {alsoIn}
+            {elsewhere}
             onviewed={onFileViewed}
             ontoggle={toggleCollapsed}
             onchapterReviewed={onChapterReviewed}

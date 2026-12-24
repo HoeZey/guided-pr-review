@@ -83,10 +83,10 @@ test("split, unified, gaps, leftovers, replacements, and hunks match projections
   echoHighlighter();
   const root = renderDiff();
   expect(root.querySelector(".diff.split")).toBeTruthy();
-  expect(root.querySelectorAll("#diff-file-2 .hunk-header")).toHaveLength(2);
+  // Two parts, and only the second has lines hidden before it.
   expect(
-    [...root.querySelectorAll("#diff-file-2 .hunk-header")].map((el) => el.textContent),
-  ).toEqual(["@@ -1,4 +1,5 @@", "@@ -20,2 +21,2 @@"]);
+    [...root.querySelectorAll("#diff-file-2 .hunk-header")].map((el) => el.textContent?.trim()),
+  ).toEqual(["16 lines hidden"]);
   expect(root.querySelector("#diff-file-2 .split-cell.left.removed")?.textContent).toContain(
     "model",
   );
@@ -109,7 +109,7 @@ test("split, unified, gaps, leftovers, replacements, and hunks match projections
   expect(root.querySelector(".diff.split")).toBeNull();
   expect(root.querySelector("#diff-file-2 .line.removed")?.textContent).toContain("model");
   expect(root.querySelector("#diff-file-2 .line.added")?.textContent).toContain("snapshot");
-  expect(root.querySelectorAll("#diff-file-2 .hunk-header")).toHaveLength(2);
+  expect(root.querySelectorAll("#diff-file-2 .hunk-header")).toHaveLength(1);
 
   prefs.hideUnchanged = true;
   await tick();

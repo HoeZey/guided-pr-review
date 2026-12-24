@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CommentThread } from "$lib/shared/contracts/comments";
   import type { FileChange } from "$lib/shared/contracts/guide";
-  import { isUnchangedGap, type DiffLayout } from "$lib/shared/domain/guide-view";
+  import { hiddenRows, isUnchangedGap, type ChapterHunks, type DiffLayout } from "$lib/shared/domain/guide-view";
   import type { CommentSlotSide } from "$lib/shared/domain/comment-slots";
   import { openCreateComposer, openLineComposer, composerSession } from "$lib/client/state/composer.svelte";
   import { threadSession } from "$lib/client/state/threads.svelte";
@@ -27,6 +27,7 @@
     afterThreads = () => [],
     commentable = false,
     also,
+    elsewhere,
     headerComposer = false,
     afterComposer = () => false,
     ontoggle,
@@ -44,6 +45,8 @@
     afterThreads?: (hunkIndex: number, itemIndex: number, side: CommentSlotSide) => CommentThread[];
     commentable?: boolean;
     also?: FileChapters;
+    /** This file's hunks in the other chapters, whose links are in also. */
+    elsewhere?: ChapterHunks[];
     headerComposer?: boolean;
     afterComposer?: (hunkIndex: number, itemIndex: number, side: CommentSlotSide) => boolean;
     ontoggle?: (path: string) => void;
@@ -52,6 +55,7 @@
 
   const lang = $derived(languageFor(file));
   const stats = $derived(fileDiffStats(file));
+  const hidden = $derived(hiddenRows(file.hunks || [], elsewhere));
   const selectedLines = $derived.by(() => {
     const lines = new Set<number>();
     const target = composerSession.target;
@@ -105,7 +109,8 @@
     {:else}
       {#each file.hunks || [] as hunk, hi (hunk.header ?? hi)}
         {@const projected = projectHunkLines(hunk.lines || [], hideUnchanged)}
-        <HunkHeader header={hunk.header} />
+        {@const gap = hidden.before[hi]}
+        {#if gap}<HunkHeader row={gap} links={also?.links} />{/if}
         {#if layout === "split"}
           <div
             class="diff split"
@@ -187,6 +192,9 @@
           </div>
         {/if}
       {/each}
+      {#if hidden.after.length}
+        <HunkHeader row={{ count: null, section: "", chapters: hidden.after }} later links={also?.links} />
+      {/if}
     {/if}
   </div>
 </section>
