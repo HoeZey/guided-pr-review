@@ -13,4 +13,9 @@ test-results/
 graft/
 
 # Local worktrees. Do not commit checkouts.
+.worktrees/
 .cursor/worktrees/
+
+# AI-native (session notes)
+.handoff/
+.ignore
