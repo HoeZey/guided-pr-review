@@ -248,10 +248,9 @@ test("hydration renders projected Home from page data without refetching list or
   expect(root.querySelector("[data-home-controls] [data-repository-search]")).toBeNull();
   expect(root.querySelector('[data-open-repo-menu="github"]')).toBeTruthy();
   expect(root.querySelector('[data-open-repo-menu="azure-devops"]')).toBeTruthy();
-  expect((root.querySelector("[data-ado-organization]") as HTMLInputElement).value).toBe(
-    "braidteam",
-  );
-  expect((root.querySelector("[data-ado-project]") as HTMLInputElement).value).toBe("BRAID");
+  // Without an Azure DevOps repository there is no organization to start from.
+  expect((root.querySelector("[data-ado-organization]") as HTMLInputElement).value).toBe("");
+  expect((root.querySelector("[data-ado-project]") as HTMLInputElement).value).toBe("");
   expect(root.querySelector("[data-add-repository-input]")).toBeNull();
   expect(root.textContent).not.toContain("Repository URL");
   expect(root.querySelector("[data-home-cards] .home-group")).toBeTruthy();
@@ -1279,12 +1278,12 @@ test("the kept error of a removed repository does not mark a healthy one with it
       rowErrors: [undefined, message],
       looseErrors: [],
     });
-    // Both failed and both removed: each kept error has its own line.
+    // Both failed and both removed: neither error is about a repository in the list.
     expect(await show([], [snapshot(failed, message), snapshot(healthy, message)])).toEqual({
       dot: false,
       label: "Repositories",
       rowErrors: [],
-      looseErrors: [`ledger-api: ${message}`, `ledger-api: ${message}`],
+      looseErrors: [],
     });
   }
 });
@@ -1439,4 +1438,74 @@ test("without a match Home says so, and Clear search or Escape empties the field
   await settleToggles();
   expect(field.value).toBe("");
   expect(groups()).toEqual(all);
+});
+
+test("Check tests the Azure DevOps organization and project only when it is pressed", async () => {
+  const row = (organization: string, id: string) => ({
+    provider: "azure-devops" as const,
+    host: "dev.azure.com",
+    id,
+    owner: `${organization}/Widgets`,
+    name: `ledger-${id}`,
+    webUrl: `https://dev.azure.com/${organization}/Widgets/_git/ledger-${id}`,
+    origin: false,
+  });
+  const repositories = [row("contoso", "old"), row("fabrikam", "new")];
+  let answer: unknown = { repositories: [row("fabrikam", "found")] };
+  const searches: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    homeFetch((url) => {
+      const body =
+        url === "/api/repositories"
+          ? { repositories }
+          : url.startsWith("/api/repositories/search")
+            ? (searches.push(url), answer)
+            : undefined;
+      return body && { ok: true, statusText: "OK", json: async () => body };
+    }),
+  );
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = host;
+  mounted = mount(AppShell, { target: root, props: { data: { ...HOME_FIXTURE, repositories } } });
+  const organization = root.querySelector("[data-ado-organization]") as HTMLInputElement;
+  const check = root.querySelector("[data-check-ado]") as HTMLButtonElement;
+  const result = root.querySelector("[data-ado-check], .ado-check [role='status']")!;
+  const shown = () => result.textContent?.replace(/\s+/g, " ").trim();
+  const type = async (value: string) => {
+    organization.value = value;
+    organization.dispatchEvent(new Event("input", { bubbles: true }));
+    organization.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+  };
+  await vi.waitFor(() => expect(shown()).toBe("1 repository"));
+  expect(organization.value).toBe("fabrikam");
+  expect(searches).toEqual(["/api/repositories/search?organization=fabrikam&project=Widgets"]);
+
+  await type("nobody");
+  expect(shown()).toBe("");
+  expect(searches).toHaveLength(1);
+  (root.querySelector('[data-open-repo-menu="azure-devops"]') as HTMLButtonElement).click();
+  await tick();
+  expect(root.querySelector(".repo-menu")?.textContent).toContain("Press Check first");
+
+  answer = { repositories: [] };
+  check.click();
+  await vi.waitFor(() => expect(shown()).toContain("No repositories found"));
+  expect(searches.at(-1)).toContain("organization=nobody");
+
+  answer = {
+    repositories: [],
+    error: { code: "unavailable", message: "project does not exist", provider: "azure-devops" },
+  };
+  check.click();
+  await vi.waitFor(() => expect(shown()).toBe("project does not exist"));
+  expect(root.querySelector("[data-repository-error]")).toBeNull();
+
+  await type(" ");
+  check.click();
+  await tick();
+  expect(shown()).toBe("Fill in the organization and the project.");
+  expect(searches).toHaveLength(3);
 });

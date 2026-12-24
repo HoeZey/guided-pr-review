@@ -45,7 +45,8 @@ test("SSR Home HTML contains projected groups, badges, ranges, and states before
   expect(headerButton(body)).not.toContain("refresh-dot");
   const ado = body.slice(body.indexOf('data-host="azure-devops"'));
   expect(cards).not.toContain("Azure DevOps returned 401");
-  expect(ado).toContain("other-repo: Azure DevOps returned 401");
+  // The failed repository is not in the list, so its error says nothing useful here.
+  expect(ado).not.toContain("Azure DevOps returned 401");
   const withRow = render(AppShell, {
     props: {
       data: {

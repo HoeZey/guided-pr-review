@@ -1,14 +1,15 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import Check from "@lucide/svelte/icons/check";
   import X from "@lucide/svelte/icons/x";
   import type { ConfiguredRepository } from "$lib/shared/contracts/catalog";
-  import { repositoryKey } from "$lib/shared/domain/catalog";
   import { repositoryCatalogError, type HomeOverview } from "$lib/shared/domain/overview";
   import {
+    checkAdoScope,
+    editAdoScope,
     formatLastSynced,
     filteredSearchableRepositories,
     homeUi,
-    loadSearchableRepositories,
     addRepository,
     removeRepository,
   } from "$lib/client/state/home.svelte";
@@ -64,17 +65,6 @@
     await tick();
     // Safari does not focus a clicked button, so the dialog cannot give focus back by itself.
     document.querySelector<HTMLElement>("[data-open-repositories]")?.focus();
-  }
-
-  function looseCatalogErrors(provider: "github" | "azure-devops") {
-    return catalogErrors.filter(
-      (entry) =>
-        entry.provider === provider &&
-        !configured.some(
-          (repo) =>
-            repo.provider === provider && repo.owner === entry.owner && repo.name === entry.name,
-        ),
-    );
   }
 
   function repoLabel(row: { provider: string; owner: string; name: string }): string {
@@ -163,11 +153,6 @@
               </span>
             {/if}
           </h2>
-          {#each looseCatalogErrors(provider) as entry (repositoryKey(entry))}
-            <p class="home-error" data-catalog-error={`${entry.provider}:${entry.owner}/${entry.name}`}>
-              {entry.name}: {entry.message}
-            </p>
-          {/each}
           {#if account && account.status !== "connected"}
             <p class="home-error" data-connection={provider}>
               {account.recovery}
@@ -183,24 +168,47 @@
             </p>
           {/if}
           {#if provider === "azure-devops"}
-            <div class="home-ado-fields">
+            <form
+              class="home-ado-fields"
+              onsubmit={(event) => {
+                event.preventDefault();
+                void checkAdoScope();
+              }}
+            >
               <label>
                 Organization
                 <input
                   data-ado-organization
                   bind:value={homeUi.adoOrganization}
-                  onchange={() => void loadSearchableRepositories()}
+                  oninput={editAdoScope}
                 />
               </label>
               <label>
                 Project
-                <input
-                  data-ado-project
-                  bind:value={homeUi.adoProject}
-                  onchange={() => void loadSearchableRepositories()}
-                />
+                <input data-ado-project bind:value={homeUi.adoProject} oninput={editAdoScope} />
               </label>
-            </div>
+              <div class="ado-check">
+                <button
+                  type="submit"
+                  class="ghost"
+                  data-check-ado
+                  disabled={homeUi.adoCheck?.status === "checking"}
+                >
+                  Check
+                </button>
+                <span role="status" data-ado-check={homeUi.adoCheck?.status}>
+                  {#if homeUi.adoCheck?.status === "checking"}
+                    Checking
+                  {:else if homeUi.adoCheck?.status === "ok"}
+                    <Check size={16} aria-hidden="true" />
+                    {homeUi.adoCheck.count}
+                    {homeUi.adoCheck.count === 1 ? "repository" : "repositories"}
+                  {:else if homeUi.adoCheck?.status === "failed"}
+                    {homeUi.adoCheck.message}
+                  {/if}
+                </span>
+              </div>
+            </form>
           {/if}
           <div class="repo-list">
           {#each configured.filter((repo) => repo.provider === provider) as repo (repo.provider + repo.host + repo.id)}
@@ -277,7 +285,11 @@
                     {repoLabel(candidate)}
                   </button>
                 {:else}
-                  <p class="home-meta">No repositories</p>
+                  <p class="home-meta">
+                    {provider === "azure-devops" && homeUi.adoCheck?.status === "edited"
+                      ? "Press Check first"
+                      : "No repositories"}
+                  </p>
                 {/each}
               </div>
             {/if}

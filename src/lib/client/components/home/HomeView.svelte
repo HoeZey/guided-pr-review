@@ -9,6 +9,7 @@
     leaveHome,
     loadRepositories,
     loadSearchableRepositories,
+    seedAdoScope,
     refreshCatalog,
     stopHomeWatch,
     syncHomeWatch,
@@ -88,6 +89,7 @@
     sectionOpenState = parseHomeGroups(browserLocalStorage()?.getItem(HOME_GROUPS_KEY) ?? null);
     void loadConnections();
     void loadRepositories();
+    seedAdoScope(homeRepositories(data));
     void loadSearchableRepositories();
     void refreshCatalog("focus");
     const onVisible = () => {

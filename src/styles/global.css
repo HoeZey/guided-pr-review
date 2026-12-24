@@ -267,6 +267,32 @@ textarea::placeholder {
   font-size: 15px;
 }
 
+.ado-check {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0;
+  font-size: 14px;
+}
+
+.ado-check [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.ado-check [data-ado-check="ok"] {
+  color: var(--added-text);
+}
+
+.ado-check [data-ado-check="failed"] {
+  color: var(--removed-text);
+}
+
 @media (max-width: 860px) {
   .repos-btn-label {
     display: none;

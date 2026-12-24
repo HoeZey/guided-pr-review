@@ -57,7 +57,7 @@ export type SearchableRepository = {
 
 export type SearchableRepositoryList = {
   repositories: SearchableRepository[];
-  error?: { code: ConfiguredRepositoryErrorCode; message: string };
+  error?: { code: ConfiguredRepositoryErrorCode; message: string; provider: GitProviderKind };
 };
 
 export type AdoListScope = {
@@ -170,16 +170,17 @@ export function createConfiguredRepositoryService(options: {
       const rows: SearchableRepository[] = [];
       let error: SearchableRepositoryList["error"];
       const lists = [
-        () => hostList.listGithub(),
-        () => hostList.listAdo(adoScope),
+        { provider: "github" as const, list: () => hostList.listGithub() },
+        { provider: "azure-devops" as const, list: () => hostList.listAdo(adoScope) },
       ];
-      for (const list of lists) {
+      for (const { provider, list } of lists) {
         try {
           rows.push(...(await list()));
         } catch (err) {
           error = {
             code: "unavailable",
             message: messageOf(err, "Repository list failed"),
+            provider,
           };
         }
       }
