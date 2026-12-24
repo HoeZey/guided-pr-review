@@ -23,6 +23,7 @@ PRD moves under done/.
 - [12 Review context](prds/12-review-context/) — draft
 - [13 Review resources](prds/13-review-resources/) — draft
 - [14 Comment rework](prds/14-comment-rework/) — signed
+- [15 UI redesign](features/15-ui-redesign/) — signed
 
 ## Status
 
