@@ -1,0 +1,15 @@
+{
+  "pack": "3.1.0",
+  "root": "docs",
+  "layout": "features",
+  "clone": "personal",
+  "default_branch": "develop",
+  "slug": "guided-pr-review",
+  "board": "markdown",
+  "tools": [
+    "github"
+  ],
+  "index_keys": "none",
+  "decision_policy": "preliminary_until_feature_merge",
+  "github_repo": "HoeZey/guided-pr-review"
+}
