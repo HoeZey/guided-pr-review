@@ -259,7 +259,7 @@ function isClosed(item: CatalogPullRequest): boolean {
   return item.status === "completed" || item.status === "abandoned" || item.status === "closed";
 }
 
-function catalogItemByKey(
+export function catalogItemByKey(
   catalog: readonly CatalogSnapshot[],
   key: string,
 ): CatalogPullRequest | undefined {
@@ -270,7 +270,7 @@ function catalogItemByKey(
   return undefined;
 }
 
-function sourceCommitMoved(
+export function sourceCommitMoved(
   reviewCommit: string | undefined,
   catalogCommit: string,
 ): boolean {
@@ -436,4 +436,8 @@ function parseThreeDot(range: string | undefined): string | undefined {
   const source = range.slice(idx + 3).trim();
   if (!target || !source) return undefined;
   return `${target} ← ${source}`;
+}
+
+export function stripHeads(ref: string): string {
+  return ref.replace(/^refs\/heads\//i, "");
 }

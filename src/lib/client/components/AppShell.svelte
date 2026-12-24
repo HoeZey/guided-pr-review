@@ -121,8 +121,8 @@
   }
 
   const tabs: { id: ReviewTab; label: string }[] = [
-    { id: "diff", label: "Diff" },
     { id: "guide", label: "Guide" },
+    { id: "diff", label: "Diff" },
   ];
   if (commentsEnabled()) tabs.push({ id: "discussion", label: "Discussion" });
   const discussionCount = $derived(projectDiscussionThreads(threadSession.threads).length);
@@ -260,6 +260,9 @@
     {#if review.guide}
       <GuideView
         guide={review.guide}
+        diff={review.diff}
+        catalog={review.catalog}
+        outdatedWarning={review.outdatedWarning}
         hidden={tab !== "guide"}
       />
       <DiffView guide={review.guide} files={review.diff?.files} visible={tab === "diff"} />

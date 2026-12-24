@@ -1,6 +1,8 @@
 <script lang="ts">
   import { flushSync } from "svelte";
+  import type { CatalogSnapshot } from "$lib/shared/contracts/catalog";
   import type { GuideV1 } from "$lib/shared/contracts/guide";
+  import type { ReviewDiff } from "$lib/shared/contracts/persistence";
   import { guidePresentsWalkthrough } from "$lib/shared/domain/overview";
   import {
     guideFileKey,
@@ -17,14 +19,21 @@
   import { revealCurrentToc, suppressHoverToc } from "$lib/client/browser/interaction";
   import GenerateGuideEmpty from "../outcomes/GenerateGuideEmpty.svelte";
   import GuideChapter from "./GuideChapter.svelte";
+  import GuideOpening from "./GuideOpening.svelte";
   import GuideToc from "./GuideToc.svelte";
   import { chaptersForNav, fileId, readGuideSpy, sectionId } from "./project";
 
   let {
     guide,
     hidden = false,
+    diff,
+    catalog = [],
+    outdatedWarning,
   }: {
     guide: GuideV1;
+    diff?: ReviewDiff;
+    catalog?: CatalogSnapshot[];
+    outdatedWarning?: string;
     hidden?: boolean;
   } = $props();
 
@@ -252,6 +261,7 @@
   <div class="main-inner is-guide">
     {#if walkthrough}
       <div class="guide-doc">
+        <GuideOpening {guide} {diff} {catalog} {outdatedWarning} />
         {#each chapters as chapter, i (chapter.id)}
           <GuideChapter
             {chapter}

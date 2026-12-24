@@ -452,16 +452,56 @@ export function parseDiffLayout(raw: string | null, fallback: DiffLayout): DiffL
   return raw === "unified" || raw === "split" ? raw : fallback;
 }
 
+// A fence may sit in a list or a quote.
+const FENCE = /^((?:&gt;|[ \t]|[-*+][ \t]|\d+[.)][ \t])*)(`{3,}(?!.*`)|~{3,})/;
+// Code and bold stay inside one block. A blank line, a fence, a quote and a list item each start
+// one, and a heading is one of its own. A fenced block starts with "&#" by the time this runs.
+const BLOCK = /(^(?=[ \t]*(?:$|&gt;|&#|(?:[-*+]|\d+[.)])(?!\S)))|^[ \t]*#{1,6}(?!\S).*)/m;
+const CODE_SPAN = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/gs;
+const BOLD = /\*\*(?=\S)([^*]+)(?<=\S)\*\*/g;
+
+/** The line after the fenced block that starts here, or this same line when none does. */
+function fenceEnd(lines: string[], start: number): number {
+  const [, lead, fence] = FENCE.exec(lines[start]) ?? [];
+  if (!fence) return start;
+  // Only a mark on the fence's own line shows where the list or the quote ends.
+  const mark = lead.trim();
+  const close = new RegExp(`^(?:${mark && "&gt;|"}[ \\t])*${fence}${fence[0]}*[ \\t]*$`);
+  let blank = 0;
+  for (let at = start + 1; at < lines.length; at += 1) {
+    // After a blank line, text at the margin is outside the list or the quote.
+    if (blank && mark && /^\S/.test(lines[at])) break;
+    if (close.test(lines[at])) return at + 1;
+    if (lead && !lines[at].trim()) blank ||= at;
+  }
+  // Never closed: with something in front it ends at the blank line, at the margin with the text.
+  return blank || lines.length;
+}
+
 export function formatCopy(raw: string): string {
-  const escaped = String(raw)
+  // Typed text has no "&#" once it is escaped, so the last step restores only these.
+  const asTyped = (code: string) => code.replace(/[*`~]/g, (mark) => `&#${mark.charCodeAt(0)};`);
+  const lines = String(raw)
+    .replace(/\r\n?/g, "\n")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-  const inline = escaped
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  return inline
-    .split(/\n{2,}/)
-    .map((block) => `<p>${block.replace(/\n/g, "<br>")}</p>`)
-    .join("");
+    .replace(/>/g, "&gt;")
+    .split("\n");
+  for (let at = 0; at < lines.length; at += 1) {
+    const end = fenceEnd(lines, at);
+    if (end > at) lines.splice(at, end - at, asTyped(lines.slice(at, end).join("<br>")));
+  }
+  const html = lines
+    .join("\n")
+    .split(BLOCK)
+    .map((block) =>
+      block
+        .replace(CODE_SPAN, (_, _ticks, code) => `<code>${asTyped(code)}</code>`)
+        .replace(BOLD, "<strong>$1</strong>"),
+    )
+    .join("")
+    .replace(/\n(?:[ \t]*\n)+/g, "</p><p>")
+    .replace(/\n/g, "<br>")
+    .replace(/&#(\d+);/g, (_, mark) => String.fromCharCode(Number(mark)));
+  return `<p>${html}</p>`;
 }

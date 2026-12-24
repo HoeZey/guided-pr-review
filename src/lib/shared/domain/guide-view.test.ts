@@ -373,6 +373,133 @@ test("shownDiffCounts omits a side when its count is zero", () => {
   });
 });
 
+test("formatCopy reads Windows line ends and leaves fenced blocks as typed", () => {
+  assert.equal(formatCopy("One.\r\n\r\nTwo."), "<p>One.</p><p>Two.</p>");
+  assert.equal(formatCopy("```ts\nconst a = 1;\n```"), "<p>```ts<br>const a = 1;<br>```</p>");
+});
+
+test("formatCopy applies no bold to globs or inside code, and none across blocks", () => {
+  const cases = [
+    ["Covers src/** and test/** too.", "<p>Covers src/** and test/** too.</p>"],
+    ["Covers src/** and **not** test/**.", "<p>Covers src/** and <strong>not</strong> test/**.</p>"],
+    ["Changed paths:\n- src/**\n- test/**", "<p>Changed paths:<br>- src/**<br>- test/**</p>"],
+    ["1. src/**\n2. test/**", "<p>1. src/**<br>2. test/**</p>"],
+    ["> src/**\n> test/**", "<p>&gt; src/**<br>&gt; test/**</p>"],
+    ["## In src/**\ntest/** too", "<p>## In src/**<br>test/** too</p>"],
+    ["* **Pin the\n  version** first", "<p>* <strong>Pin the<br>  version</strong> first</p>"],
+    [
+      "Move `src/**/a.ts` to `lib/**/a.ts`.",
+      "<p>Move <code>src/**/a.ts</code> to <code>lib/**/a.ts</code>.</p>",
+    ],
+    [
+      "Covers src/** first.\n\nThen test/** too.",
+      "<p>Covers src/** first.</p><p>Then test/** too.</p>",
+    ],
+    [
+      "Covers src/** first.\n \t\nThen test/** too.",
+      "<p>Covers src/** first.</p><p>Then test/** too.</p>",
+    ],
+    ["```py\na(**kwargs)\nb(**kwargs)\n```", "<p>```py<br>a(**kwargs)<br>b(**kwargs)<br>```</p>"],
+    ["See **a\n```\nb\n```\nc** end.", "<p>See **a<br>```<br>b<br>```<br>c** end.</p>"],
+    [
+      "Pass `**kw`, **not** `**args`.",
+      "<p>Pass <code>**kw</code>, <strong>not</strong> <code>**args</code>.</p>",
+    ],
+    [
+      "**Pin `a/**/b` in\ntwo lines**.",
+      "<p><strong>Pin <code>a/**/b</code> in<br>two lines</strong>.</p>",
+    ],
+  ];
+  for (const [raw, html] of cases) assert.equal(formatCopy(raw), html);
+});
+
+test("formatCopy pairs the backticks of a code span within its block", () => {
+  const cases = [
+    [
+      "- Accept a ` as a quote\n- Run `npm test`",
+      "<p>- Accept a ` as a quote<br>- Run <code>npm test</code></p>",
+    ],
+    ["Accept a `\n  1) Run `x`", "<p>Accept a `<br>  1) Run <code>x</code></p>"],
+    ["Accept a `\n> Run `x`", "<p>Accept a `<br>&gt; Run <code>x</code></p>"],
+    ["Accept a `\n### Run `x`", "<p>Accept a `<br>### Run <code>x</code></p>"],
+    [
+      "## Use ` here\nRun `npm test` first.",
+      "<p>## Use ` here<br>Run <code>npm test</code> first.</p>",
+    ],
+    ["- Run `npm run\n  build` first", "<p>- Run <code>npm run<br>  build</code> first</p>"],
+    [
+      "Run `npm run\nbuild` and `npm test` first.",
+      "<p>Run <code>npm run<br>build</code> and <code>npm test</code> first.</p>",
+    ],
+    ["Run `npm run\r\nbuild`.", "<p>Run <code>npm run<br>build</code>.</p>"],
+    ["Type ``a`b`` or `c`.", "<p>Type <code>a`b</code> or <code>c</code>.</p>"],
+    ["A stray ` here.\n\nThen `x`.", "<p>A stray ` here.</p><p>Then <code>x</code>.</p>"],
+    ["A stray ` here.\n  \nThen `x`.", "<p>A stray ` here.</p><p>Then <code>x</code>.</p>"],
+    ["Show `<b>&#42;</b>`.", "<p>Show <code>&lt;b&gt;&amp;#42;&lt;/b&gt;</code>.</p>"],
+  ];
+  for (const [raw, html] of cases) assert.equal(formatCopy(raw), html);
+});
+
+test("formatCopy leaves a fenced block as typed and formats the text around it", () => {
+  const around = (block: string) => `A stray \` here.\n${block}\nThen \`x\`.\n\nLast \`z\`.`;
+  const blocks = [
+    "```sh\necho `date`\n\n\nls `a\n```",
+    "~~~\necho `date`\n\nls\n~~~",
+    "````md\n```\na `b\n```\n````",
+    "- ```sh\n  echo `date`\n\n  ls\n  ```",
+    "1. Run:\n\n    ```\n    a `b\n    ```",
+    "> ```\n> a `b\n>\n> <i>\n> ```",
+    "```md\n> ```\n> a `b`\n> ```\n```",
+    // With only spaces in front, text at the margin does not end it, and a bare marker does.
+    " ```sh\nnpm ci\n\necho `date` **x**\n ```",
+    "- Run:\n  ```\n  a\n\n  b `c`\n```",
+    "\t~~~\n\ta\n\n\nb `c`\n\nd `e\n\t~~~",
+    "  ```md\n> ```\n> a `b`\n\n> ```\n  ```",
+  ];
+  for (const block of blocks) {
+    const typed = block.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    // Only the list text above a fence can start a new paragraph.
+    const shown = typed.replace("Run:\n\n", "Run:</p><p>").replace(/\n/g, "<br>");
+    assert.equal(
+      formatCopy(around(block)),
+      `<p>A stray \` here.<br>${shown}<br>Then <code>x</code>.</p><p>Last <code>z</code>.</p>`,
+    );
+  }
+  // A long description can be cut inside a block.
+  assert.equal(
+    formatCopy("See `x`.\n```\na `b\n\nc` **d**"),
+    "<p>See <code>x</code>.<br>```<br>a `b<br><br>c` **d**</p>",
+  );
+});
+
+test("formatCopy ends an open fence in a quote or a list at the next blank line", () => {
+  const after = "After `x` and **b**.\n\n```\nc `d`\n\n```\nEnd `y`.";
+  const shownAfter =
+    "After <code>x</code> and <strong>b</strong>.</p><p>```<br>c `d`<br><br>```<br>End <code>y</code>.</p>";
+  const cases = [
+    ["> ```\n> a `b", "&gt; ```<br>&gt; a `b"],
+    ["- ```\n  a `b", "- ```<br>  a `b"],
+    ["- ```\n  a\n\n  b `c`", "- ```<br>  a</p><p>  b <code>c</code>"],
+  ];
+  for (const [open, shown] of cases) {
+    assert.equal(formatCopy(`${open}\n\n${after}`), `<p>${shown}</p><p>${shownAfter}`);
+  }
+  // The next block can be a fence of its own.
+  assert.equal(
+    formatCopy("- ```\n  a\n\n```\nb `c`\n```\nEnd `y`."),
+    "<p>- ```<br>  a</p><p>```<br>b `c`<br>```<br>End <code>y</code>.</p>",
+  );
+  // With only spaces in front, it ends there when no bare marker follows.
+  assert.equal(
+    formatCopy("1. Run:\n   ```\n   a `b\n\nAfter `x` and **b**."),
+    "<p>1. Run:<br>   ```<br>   a `b</p><p>After <code>x</code> and <strong>b</strong>.</p>",
+  );
+  assert.equal(
+    formatCopy("1. Run:\n   ```\n   a `b\n\n> ```\n> c `d`\n> ```\nEnd `y`."),
+    "<p>1. Run:<br>   ```<br>   a `b</p><p>&gt; ```<br>&gt; c `d`<br>&gt; ```<br>End <code>y</code>.</p>",
+  );
+});
+
 test("formatCopy renders paragraphs, code, and bold without raw HTML", () => {
   const html = formatCopy("Pin `SNAPSHOT`.\n\nThen **rebuild**.\nKeep <script>.");
   assert.equal(

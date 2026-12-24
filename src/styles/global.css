@@ -59,7 +59,9 @@
   --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace;
   --sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
   --sidebar: 280px;
-  --chapter: 300px;
+  --chapter: 340px;
+  --chapter-gap: 36px;
+  --guide-pad: 40px;
   --header-bar: 52px;
   --header-tabs: 39px;
   --header: calc(var(--header-bar) + var(--header-tabs));
@@ -1499,13 +1501,96 @@ main {
   padding: var(--stage-top) 48px 72px;
 }
 
+.guide-opening {
+  padding: 40px var(--guide-pad) 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.guide-opening h2 {
+  max-width: 24em;
+  margin: 0 0 28px;
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  line-height: 1.12;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.opening-cols {
+  display: grid;
+  grid-template-columns: var(--chapter) minmax(0, 1fr);
+  gap: 0 var(--chapter-gap);
+  align-items: start;
+}
+
+.opening-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 18px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.opening-facts dt {
+  color: var(--muted);
+}
+
+.opening-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.opening-facts .stats {
+  font-size: inherit;
+}
+
+.opening-book {
+  display: inline-flex;
+  vertical-align: middle;
+  color: var(--added-text);
+}
+
+.opening-book.is-outdated {
+  position: relative;
+  color: var(--book-old);
+}
+
+/* A dot, so the state does not depend on colour alone. */
+.opening-book.is-outdated::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.opening-cols .desc {
+  max-width: 68ch;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.desc p {
+  margin: 0;
+}
+
+.desc p + p {
+  margin-top: 0.8em;
+}
+
 .guide-section {
   display: grid;
   grid-template-columns: var(--chapter) minmax(0, 1fr);
+  column-gap: var(--chapter-gap);
+  padding: 0 var(--guide-pad);
   align-items: start;
   min-height: calc(100vh - var(--header));
   margin: 0;
-  padding: 0;
   border-bottom: 1px solid var(--border);
   scroll-margin-top: 0;
   min-width: 0;
@@ -1519,15 +1604,15 @@ main {
   max-height: calc(100vh - var(--header));
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 28px 20px 40px 44px;
+  padding: 28px 6px 40px 0;
 }
 
 .guide-aside h2 {
   margin: 0 0 10px;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 1.2;
+  letter-spacing: -0.006em;
+  line-height: 1.18;
   overflow-wrap: break-word;
 }
 
@@ -1579,13 +1664,14 @@ main {
   z-index: 14;
   display: flex;
   align-items: center;
-  width: 48px;
+  /* The free space left of the explanation column, so the dots never cover it. */
+  width: var(--guide-pad);
   pointer-events: none;
 }
 
 .toc-cluster {
   position: relative;
-  width: 48px;
+  width: 100%;
   max-height: calc(100% - 32px);
   overflow: visible;
   pointer-events: auto;
@@ -1596,7 +1682,6 @@ main {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  width: 48px;
   max-height: inherit;
   overflow: hidden;
 }
@@ -1692,13 +1777,13 @@ main {
 .guide-why {
   margin: 0 0 20px;
   color: var(--muted);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.52;
   overflow-wrap: break-word;
 }
 
 .guide-why p {
-  margin: 0 0 12px;
+  margin: 0 0 0.75em;
 }
 
 .guide-why p:last-child {
@@ -1706,6 +1791,7 @@ main {
 }
 
 .guide-why code,
+.desc code,
 .finding code {
   font-family: var(--mono);
   font-size: 0.86em;
@@ -1803,7 +1889,7 @@ main {
 
 .guide-stage {
   min-width: 0;
-  padding: var(--stage-top) 20px 40px 16px;
+  padding: var(--stage-top) 0 40px;
 }
 
 .file.stage {
@@ -2284,7 +2370,19 @@ main {
   margin-top: 12px;
 }
 
+@media (max-width: 1180px) {
+  :root {
+    --chapter: 280px;
+    --chapter-gap: 24px;
+    --guide-pad: 24px;
+  }
+}
+
 @media (max-width: 900px) {
+  :root {
+    --guide-pad: 16px;
+  }
+
   #app.rails-ready {
     transition: none;
   }
@@ -2316,9 +2414,21 @@ main {
     padding: 0;
   }
 
+  .guide-section,
+  .opening-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .guide-section {
-    grid-template-columns: 1fr;
     min-height: 0;
+  }
+
+  .guide-opening h2 {
+    font-size: 28px;
+  }
+
+  .opening-facts {
+    margin-bottom: 20px;
   }
 
   .guide-aside {
