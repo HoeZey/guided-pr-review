@@ -1,6 +1,7 @@
 // What only real layout can show: the row for hidden lines, level with the code around it.
 import { expect, test, type Page } from "@playwright/test";
-import { openTab, useLayout } from "./open-tab.ts";
+import { openTab } from "./open-tab.ts";
+import { useLayout } from "./use-layout.ts";
 
 const LAYOUTS = ["unified", "split"] as const;
 

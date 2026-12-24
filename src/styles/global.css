@@ -1937,6 +1937,34 @@ main {
   color: var(--text);
 }
 
+.guide-why .term {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.guide-why .term code {
+  text-decoration: underline dotted var(--faint);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.25em;
+}
+
+.guide-why .term.active code {
+  background: var(--mark);
+  color: var(--mark-text);
+  text-decoration-color: transparent;
+}
+
+/* The matches of a term in the code. One named highlight leaves the syntax spans as they are. */
+::highlight(term) {
+  background-color: var(--mark);
+  color: var(--mark-text);
+}
+
 .guide-why strong,
 .finding strong {
   color: var(--text);

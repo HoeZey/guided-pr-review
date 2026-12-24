@@ -574,7 +574,55 @@ function fenceEnd(lines: string[], start: number): number {
   return blank || lines.length;
 }
 
-export function formatCopy(raw: string): string {
+/** One character of a name. In shell and YAML $ stands in front of a variable; elsewhere it is part of a name. */
+function nameChar(lang: string): string {
+  const dollar = /^(?:bash|yaml)$/.test(lang) ? "" : "$";
+  const hyphen = /^(?:css|html|yaml|toml|json)$/.test(lang) ? "-" : "";
+  return `[\\p{L}\\p{N}_${dollar}${hyphen}]`;
+}
+
+const DEFINES = /(?<![\p{L}\p{N}_$-])(?:def|class|function|func|fn|const|let|var|type|interface|enum|struct)\s+$/u;
+
+/** Where a term stands in a line of code. A term that starts or ends a name matches whole names only. */
+export function termMatches(text: string, term: string, lang: string): { start: number; end: number }[] {
+  const typed = term.trim();
+  if (!typed) return [];
+  const name = nameChar(lang);
+  const before = new RegExp(`^${name}`, "u").test(typed) ? `(?<!${name})` : "";
+  const after = new RegExp(`${name}$`, "u").test(typed) ? `(?!${name})` : "";
+  const body = typed.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  return [...text.matchAll(new RegExp(before + body + after, "gu"))].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
+}
+
+/** Whether the match that starts here is the name being defined. */
+export function isDefinition(text: string, start: number): boolean {
+  return DEFINES.test(text.slice(0, start));
+}
+
+/** Whether a line that shows in these files holds the term. */
+export function linesHaveTerm(
+  files: (Pick<FileChange, "hunks" | "stub"> & { lang: string })[],
+  term: string,
+  hideUnchanged: boolean,
+): boolean {
+  return files.some(
+    (file) =>
+      !file.stub &&
+      (file.hunks ?? []).some((hunk) =>
+        (hunk.lines ?? []).some(
+          (line) =>
+            !(hideUnchanged && line.type === "context") &&
+            termMatches(line.content, term, file.lang).length > 0,
+        ),
+      ),
+  );
+}
+
+/** The HTML of a piece of prose. A code span that isTerm accepts becomes a button around its code. */
+export function formatCopy(raw: string, isTerm?: (code: string) => boolean): string {
   // Typed text has no "&#" once it is escaped, so the last step restores only these.
   const asTyped = (code: string) => code.replace(/[*`~]/g, (mark) => `&#${mark.charCodeAt(0)};`);
   const lines = String(raw)
@@ -592,7 +640,11 @@ export function formatCopy(raw: string): string {
     .split(BLOCK)
     .map((block) =>
       block
-        .replace(CODE_SPAN, (_, _ticks, code) => `<code>${asTyped(code)}</code>`)
+        .replace(CODE_SPAN, (_, _ticks, code: string) => {
+          const html = `<code>${asTyped(code)}</code>`;
+          const typed = code.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+          return isTerm?.(typed) ? `<button type="button" class="term">${html}</button>` : html;
+        })
         .replace(BOLD, "<strong>$1</strong>"),
     )
     .join("")

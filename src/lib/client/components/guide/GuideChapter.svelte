@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { flushSync } from "svelte";
   import type { GuideV1 } from "$lib/shared/contracts/guide";
   import CodeFile from "../code/CodeFile.svelte";
   import DiffStats from "../code/DiffStats.svelte";
-  import { fileDiffStats, pathParts, type FileChapters } from "../code/project";
-  import { formatCopy, type ChapterHunks, type DiffLayout } from "$lib/shared/domain/guide-view";
+  import { fileDiffStats, languageFor, pathParts, type FileChapters } from "../code/project";
+  import { formatCopy, linesHaveTerm, type ChapterHunks, type DiffLayout } from "$lib/shared/domain/guide-view";
   import {
     headerThreads,
     threadsAfter,
@@ -12,6 +13,7 @@
   } from "$lib/shared/domain/comment-slots";
   import { threadSession } from "$lib/client/state/threads.svelte";
   import { session } from "$lib/client/state/review.svelte";
+  import { termLinks } from "$lib/client/browser/terms";
   import { fileId, progressParts, sectionId, type GuideNavChapter } from "./project";
 
   let {
@@ -64,6 +66,17 @@
     chapter.files.length > 0 &&
       chapter.files.every((file) => session.viewed.has(fileKey(chapter.id, file.path))),
   );
+  const code = $derived(chapter.files.map((file) => ({ ...file, lang: languageFor(file) })));
+  const why = $derived(
+    formatCopy(chapter.why, (term) => linesHaveTerm(code, term, hideUnchanged)),
+  );
+
+  function openFile(file: HTMLElement): void {
+    const path = file.dataset.path!;
+    if (!session.collapsed.has(fileKey(chapter.id, path))) return;
+    ontoggle(chapter.id, path);
+    flushSync();
+  }
 </script>
 
 {#snippet tocToggle()}
@@ -82,7 +95,7 @@
   </button>
 {/snippet}
 
-<section class="guide-section" id={sid} data-chapter={chapter.id}>
+<section class="guide-section" id={sid} data-chapter={chapter.id} use:termLinks={openFile}>
   {#if chapter._omitted}
     <div class="guide-aside">
       <h2>Omitted</h2>
@@ -116,7 +129,7 @@
           Reviewed
         </label>
       </div>
-      <div class="guide-why">{@html formatCopy(chapter.why)}</div>
+      <div class="guide-why">{@html why}</div>
       <div class="file-pills">
         {#each chapter.files as file, i (file.path)}
           {@const parts = pathParts(file.path)}

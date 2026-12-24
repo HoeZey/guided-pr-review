@@ -29,6 +29,9 @@ import {
   guideSpyFileIndex,
   shownDiffCounts,
   formatCopy,
+  isDefinition,
+  linesHaveTerm,
+  termMatches,
 } from "./guide-view.ts";
 
 function guide(chapters: GuideV1["chapters"], omitted?: GuideV1["omitted"]): GuideV1 {
@@ -698,4 +701,71 @@ test("hiddenRows gives no number when the line numbers are not known", () => {
   });
   // Nothing marks a break before the first part.
   assert.deepEqual(hiddenRows([{ lines }]).before, [null]);
+});
+
+test("termMatches matches a name whole, and other code as typed", () => {
+  const cases: [string, string, number[]][] = [
+    ["record", "record = recorded + re_record + record.id + (record)", [0, 32, 45]],
+    ["total()", "x.total() + subtotal()", [2]],
+    ["a.b", "a.b axb a.bc", [0]],
+    [" retries ", "retries: 3", [0]],
+    ["é", "é éa", [0]],
+    ["", "anything", []],
+  ];
+  for (const [term, text, starts] of cases) {
+    assert.deepEqual(termMatches(text, term, "typescript").map((match) => match.start), starts, term);
+  }
+});
+
+test("termMatches reads $ and the hyphen as the language of the file does", () => {
+  const cases: [string[], string, string, number[]][] = [
+    // The empty one is a file the app has no language for, such as store.mjs.
+    [["javascript", "typescript", "java", "python", "go", "markdown", ""], "record", "$record record$ ${record} record-1", [18, 26]],
+    [["javascript", "typescript", "java", "python", "go", "markdown", ""], "$record", "$record $recorded $$record", [0]],
+    [["css", "html", "yaml", "toml", "json"], "--mark", "--mark --mark-text ---mark", [0]],
+    [["css", "html", "toml", "json"], "mark", "--mark mark-text mark $mark", [17]],
+    [["yaml"], "mark", "--mark mark-text mark $mark", [17, 23]],
+    [["bash"], "total", "$total ${total} total-1 total$ subtotal", [1, 9, 16, 24]],
+    [["bash", "yaml"], "$total", "$total $totals ${total}", [0]],
+  ];
+  for (const [langs, term, text, starts] of cases) {
+    for (const lang of langs) {
+      assert.deepEqual(termMatches(text, term, lang).map((match) => match.start), starts, `${lang} ${term}`);
+    }
+  }
+});
+
+test("isDefinition reads the keyword in front of a match", () => {
+  const yes = ["def ", "async def ", "class ", "export function ", "func ", "pub fn ", "const ", "let ", "var ", "type ", "interface ", "enum ", "struct "];
+  for (const before of yes) assert.equal(isDefinition(`${before}name`, before.length), true, before);
+  for (const before of ["", "return ", "undef ", "subclass ", "$type ", "find . -type ", "const x = ", "def"]) {
+    assert.equal(isDefinition(`${before}name`, before.length), false, before);
+  }
+});
+
+test("linesHaveTerm looks at the lines that show", () => {
+  const files = [
+    { lang: "typescript", hunks: [{ header: "@@ term @@", lines: [{ type: "context" as const, content: "kept()" }, { type: "removed" as const, content: "gone()" }] }] },
+    { lang: "", stub: true },
+    // A stub shows no lines, also when it has them.
+    { lang: "typescript", stub: true, hunks: [{ lines: [{ type: "added" as const, content: "pin()" }] }] },
+  ];
+  assert.equal(linesHaveTerm(files, "pin", false), false);
+  assert.equal(linesHaveTerm(files, "kept", false), true);
+  assert.equal(linesHaveTerm(files, "kept", true), false);
+  assert.equal(linesHaveTerm(files, "gone", true), true);
+  assert.equal(linesHaveTerm(files, "term", false), false);
+});
+
+test("formatCopy makes a button only of a code span that is a term", () => {
+  const asked: string[] = [];
+  const html = formatCopy('`a<b && c` and `none` and **`*x`**', (term) => {
+    asked.push(term);
+    return term !== "none";
+  });
+  assert.deepEqual(asked, ["a<b && c", "none", "*x"]);
+  assert.equal(
+    html,
+    '<p><button type="button" class="term"><code>a&lt;b &amp;&amp; c</code></button> and <code>none</code> and <strong><button type="button" class="term"><code>*x</code></button></strong></p>',
+  );
 });

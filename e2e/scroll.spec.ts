@@ -1,6 +1,7 @@
 // What only real layout can show: code that scrolls sideways under its line numbers.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { openTab, useLayout } from "./open-tab.ts";
+import { openTab } from "./open-tab.ts";
+import { useLayout } from "./use-layout.ts";
 
 /** The hunk with the one line that is wider than the screen. It is an added line. */
 function longHunk(page: Page, selector: string): Locator {

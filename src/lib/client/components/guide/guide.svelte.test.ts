@@ -290,3 +290,78 @@ test("Guide hunks follow the saved split preference", async () => {
   expect(root.querySelector(".diff.split")).toBeTruthy();
   expect(root.querySelector(".split-cell")).toBeTruthy();
 });
+
+/** A Guide of one chapter with these files, each given by its path and its added lines. */
+function guideWith(why: string, files: Record<string, string[]>): GuideV1 {
+  return GuideV1.parse({
+    ...GUIDE_CHAPTERED,
+    omitted: [],
+    chapters: [
+      {
+        id: "core",
+        kind: "core",
+        title: "Core",
+        why,
+        files: Object.entries(files).map(([path, added]) => ({
+          path,
+          hunks: [
+            {
+              header: "@@",
+              lines: added.map((content, i) => ({ type: "added", content, newLine: i + 1 })),
+            },
+          ],
+        })),
+      },
+    ],
+  });
+}
+
+/** Clicks a term and returns the text of each element that this scrolls to. */
+function followTerm(root: HTMLElement, name: string): string[] {
+  const scrolled: string[] = [];
+  const scroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+    scrolled.push(this.textContent ?? "");
+  };
+  try {
+    // jsdom has no CSS Custom Highlight API, so this is also the browser without it.
+    [...root.querySelectorAll<HTMLButtonElement>(".guide-why .term")]
+      .find((term) => term.textContent === name)!
+      .click();
+  } finally {
+    HTMLElement.prototype.scrollIntoView = scroll;
+  }
+  return scrolled;
+}
+
+test("a click on a term opens the collapsed file and scrolls to the definition", async () => {
+  localStorage.setItem(viewedKey("rev-1"), serializeViewed(new Set(["a.py"])));
+  const root = renderGuide(guideWith("`pin` is new.", { "a.py": ["pin()", "def pin():"] }));
+  await tick();
+  const file = root.querySelector(".file.stage")!;
+  expect(file.getAttribute("data-collapsed")).toBe("true");
+  const scrolled = followTerm(root, "pin");
+  await tick();
+  expect(file.getAttribute("data-collapsed")).toBe("false");
+  expect(scrolled).toHaveLength(1);
+  expect(scrolled[0]).toContain("def pin():");
+});
+
+test("the underline and the click read a name as the language of its file does", async () => {
+  const root = renderGuide(
+    guideWith("`DATA_DIR`, `DIST`, `--mark`, `mark` and `record`.", {
+      "deploy.sh": ["rm -r $DATA_DIR"],
+      "pipeline.yml": ["- run: ls $DIST"],
+      "theme.css": ["--mark-text: white;", "--mark: navy;"],
+      "store.ts": ["$record();"],
+      // The app has no language for this one.
+      "store.mjs": ["$record();"],
+    }),
+  );
+  await tick();
+  const terms = [...root.querySelectorAll(".guide-why .term")].map((term) => term.textContent);
+  expect(terms).toEqual(["DATA_DIR", "DIST", "--mark"]);
+  expect(followTerm(root, "DATA_DIR")).toEqual([expect.stringContaining("rm -r $DATA_DIR")]);
+  expect(followTerm(root, "DIST")).toEqual([expect.stringContaining("ls $DIST")]);
+  expect(followTerm(root, "--mark")).toEqual([expect.stringContaining("--mark: navy;")]);
+});

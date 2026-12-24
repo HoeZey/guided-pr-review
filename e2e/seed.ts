@@ -145,14 +145,15 @@ const twoChapters = [
     id: "rounding",
     kind: "core",
     title: "Round half even at the till",
-    why: "`roundToCents` now hands off to `bankersRound`, so **ties** go to the even cent. Read this chapter first.",
+    why: "`roundToCents` now hands off to `bankersRound`, so **ties** go to the even cent. Each `invoice` uses it, and no `beacon` does. Read this chapter first.",
     files: [roundingRule, invoice, lockfile],
   },
   {
     id: "release",
     kind: "glue",
     title: "Release the change",
-    why: "The version moves, and the helper behind `roundToCents` ships with it.",
+    // Only an unchanged line has the last term.
+    why: "The version moves, and the helper behind `roundToCents`, which calls `bankersRound`, ships with it. The package stays `private`.",
     files: [roundingHelper, manifest, lockfile],
   },
 ];
@@ -162,7 +163,7 @@ const tenChapters = Array.from({ length: 10 }, (_, index) => ({
   id: `step-${index + 1}`,
   kind: "core",
   title: `Step ${index + 1}`,
-  why: "One more place that rounds.",
+  why: "One more place that calls `bankersRound`.",
   files: [rounding, lockfile],
 }));
 
