@@ -1,8 +1,8 @@
 import {
   collapsedOnDiff,
-  filesForDiff,
   guideStops,
   markViewed,
+  orderedDiffFiles,
   parseViewed,
   serializeViewed,
   stepGuide,
@@ -150,7 +150,7 @@ export function nextReadingTarget(delta: number): ReadingTarget | null {
     return next ? { id: next } : null;
   }
   if (session.tab === "diff") {
-    const rows = session.page?.diff?.files ?? filesForDiff(guide);
+    const rows = orderedDiffFiles(session.page?.diff?.files, guide);
     const i = rows.findIndex((row) => row.path === session.selectedDiffPath);
     const next = rows[i + delta];
     return next ? { id: `diff-file-${i + delta}`, path: next.path } : null;

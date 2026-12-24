@@ -9,6 +9,8 @@ const MOCKUP = {
     here: "rgb(150, 160, 247)",
     addedWord: "rgb(28, 79, 64)",
     removedWord: "rgb(101, 44, 58)",
+    well: "rgb(20, 25, 38)",
+    faint: "rgb(143, 155, 180)",
   },
   light: {
     accent: "rgb(94, 106, 210)",
@@ -16,6 +18,8 @@ const MOCKUP = {
     here: "rgb(94, 106, 210)",
     addedWord: "rgb(185, 232, 208)",
     removedWord: "rgb(251, 208, 215)",
+    well: "rgb(255, 255, 255)",
+    faint: "rgb(93, 105, 131)",
   },
 } as const;
 
@@ -330,6 +334,31 @@ for (const theme of THEMES) {
       "border-left-color",
       here,
     );
+  });
+
+  test(`the file filter has the mockup's icon, height and surface, ${theme}`, async ({ page }) => {
+    await useTheme(page, theme);
+    const { well, faint } = MOCKUP[theme];
+    await openTab(page, "diff");
+    const box = page.getByRole("searchbox", { name: "Filter files", exact: true });
+    await expect(box).toHaveCSS("height", "34px");
+    await expect(box).toHaveCSS("background-color", well);
+    const { placeholder, textStart } = await box.evaluate((el) => ({
+      placeholder: getComputedStyle(el, "::placeholder").color,
+      textStart: el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft),
+    }));
+    expect(placeholder).toBe(faint);
+
+    const icon = page.locator(".tree-filter svg");
+    await expect(icon).toHaveAttribute("aria-hidden", "true");
+    await expect(icon).toHaveCSS("color", faint);
+    const [boxAt, iconAt] = [(await box.boundingBox())!, (await icon.boundingBox())!];
+    expect(iconAt.x).toBeGreaterThan(boxAt.x);
+    expect(iconAt.x + iconAt.width).toBeLessThan(textStart);
+    expect(iconAt.y + iconAt.height / 2).toBeCloseTo(boxAt.y + boxAt.height / 2, 0);
+    // The icon lies over the box, and a click on it still reaches the box.
+    await page.mouse.click(iconAt.x + iconAt.width / 2, iconAt.y + iconAt.height / 2);
+    await expect(box).toBeFocused();
   });
 
   test(`changed words have the mockup's surfaces, ${theme}`, async ({ page }) => {

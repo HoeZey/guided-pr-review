@@ -232,3 +232,129 @@ test("tab away and back keeps Diff selection, layout, collapse, and scroll", asy
   expect((root.querySelector("#diff-file-2")?.closest("main") as HTMLElement).scrollTop).toBe(42);
   expect((root.querySelector('nav[aria-label="Files"]') as HTMLElement).hidden).toBe(false);
 });
+
+/** A saved diff arrives in the provider's order, not the tree's. */
+const SAVED_FILES = filesForDiff(DIFF_GUIDE).reverse();
+const SAVED_REVIEW: ReviewPageData = {
+  ...DIFF_REVIEW,
+  reviewId: "saved-diff-review",
+  diff: {
+    sourceCommit: DIFF_GUIDE.head,
+    targetCommit: DIFF_GUIDE.base,
+    files: SAVED_FILES,
+  },
+};
+
+async function renderShell(data = SAVED_REVIEW) {
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  mounted = mount(AppShell, { target: host, props: { data } });
+  await tick();
+  return host;
+}
+
+const treePaths = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLElement>(".tree-file")].map((el) => el.dataset.path);
+const codePaths = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLElement>("section.file")].map((el) => el.dataset.path);
+
+async function typeFilter(root: HTMLElement, value: string) {
+  const box = root.querySelector('input[aria-label="Filter files"]') as HTMLInputElement;
+  box.value = value;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  await tick();
+  return box;
+}
+
+const press = async (target: EventTarget, key: string) => {
+  target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  await tick();
+};
+
+test("a saved diff shows in tree order, and j and k follow it", async () => {
+  const root = await renderShell();
+  expect(treePaths(root)).toEqual(PATHS);
+  expect(codePaths(root)).toEqual(PATHS);
+  expect(PATHS.at(-1)).toBe("README.md");
+
+  const current = () => root.querySelector<HTMLElement>('.tree-file[aria-current="true"]')?.dataset.path;
+  (root.querySelector(`.tree-file[data-path="${PATHS[0]}"]`) as HTMLButtonElement).click();
+  const scrolled: string[] = [];
+  for (const section of root.querySelectorAll<HTMLElement>("section.file")) {
+    section.scrollIntoView = () => scrolled.push(section.dataset.path!);
+  }
+  await press(document.body, "j");
+  expect(current()).toBe(PATHS[1]);
+  await press(document.body, "k");
+  expect(current()).toBe(PATHS[0]);
+  expect(scrolled).toEqual([PATHS[1], PATHS[0]]);
+
+  const box = await typeFilter(root, "j");
+  await press(box, "j");
+  expect(session.selectedDiffPath).toBe(PATHS[0]);
+});
+
+test("each file in the tree shows its added and deleted lines", () => {
+  const root = renderDiff();
+  const counts = (path: string) =>
+    [...root.querySelectorAll(`.tree-file[data-path="${path}"] .stats span`)].map((el) => el.textContent);
+  expect(counts("pkg/src/a.ts")).toEqual(["+3", "−2"]);
+  expect(counts("README.md")).toEqual(["+1"]);
+  expect(counts("docs/diagram.png")).toEqual([]);
+});
+
+test("a file name in the tree is one piece of text, whatever its length or characters", async () => {
+  const names = ["a.ts", "a😀story.ts", "nine-long", "rounding.ts"];
+  const paths = [...names.map((name) => `src/${name}`), "root-notes.md"];
+  const files = paths.map((path) => ({ ...SAVED_FILES[0], path }));
+  const root = await renderShell({ ...SAVED_REVIEW, diff: { ...SAVED_REVIEW.diff!, files } });
+  const drawn = [...root.querySelectorAll<HTMLElement>(".tree-file")].map((link) => {
+    const texts = document.createTreeWalker(
+      link.querySelector(".file-link-name")!,
+      NodeFilter.SHOW_TEXT,
+    );
+    const pieces: string[] = [];
+    while (texts.nextNode()) pieces.push(texts.currentNode.textContent!);
+    return { pieces, title: link.title };
+  });
+  expect(drawn).toEqual(
+    paths.map((path) => ({ pieces: [path.replace("src/", "")], title: path })),
+  );
+});
+
+test("the filter keeps matching files and folders, and clearing it restores the folders", async () => {
+  const root = renderDiff();
+  const dirs = () =>
+    [...root.querySelectorAll<HTMLElement>("[data-tree-dir]")].map(
+      (el) => `${el.dataset.treeDir} ${el.getAttribute("aria-expanded")}`,
+    );
+  const toggle = async (path: string) => {
+    (root.querySelector(`[data-tree-dir="${path}"]`) as HTMLButtonElement).click();
+    await tick();
+  };
+  await toggle("pkg");
+  const before = dirs();
+  expect(before).toContain("pkg false");
+
+  await typeFilter(root, "SRC/A");
+  expect(treePaths(root)).toEqual(["pkg/src/a.ts"]);
+  expect(dirs()).toEqual(["pkg true", "pkg/src true"]);
+  expect(codePaths(root)).toEqual(PATHS);
+  expect(root.textContent).not.toContain("No file matches.");
+
+  // A folder closed while filtering stays closed only until the filter changes.
+  await toggle("pkg");
+  expect(treePaths(root)).toEqual([]);
+  await typeFilter(root, "src/");
+  expect(treePaths(root)).toEqual(["pkg/src/a.ts", "pkg/src/b.ts"]);
+
+  await typeFilter(root, "nothing-here");
+  expect(treePaths(root)).toEqual([]);
+  expect(dirs()).toEqual([]);
+  expect(root.querySelector("nav")?.textContent).toContain("No file matches.");
+
+  await typeFilter(root, "");
+  expect(dirs()).toEqual(before);
+  expect(session.collapsedDirs).toEqual(new Set(["pkg"]));
+  expect(root.querySelector("nav")?.textContent).not.toContain("No file matches.");
+});

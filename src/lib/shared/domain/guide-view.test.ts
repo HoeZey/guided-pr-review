@@ -19,6 +19,8 @@ import {
   withUnchangedGaps,
   compareDirPaths,
   fileTree,
+  orderedDiffFiles,
+  pruneTree,
   guideStops,
   stepGuide,
   parseDiffLayout,
@@ -519,4 +521,33 @@ test("chapterNumbers gives the Guide's chapter numbers for each path", () => {
     ["a.py", [1, 3]],
     ["b.py", [2]],
   ]);
+});
+
+test("orderedDiffFiles puts a saved diff in tree order without changing it", () => {
+  const saved = [{ path: "README.md" }, { path: "app/a.py" }, { path: "app/routers/x.py" }];
+  assert.deepEqual(
+    orderedDiffFiles(saved, { chapters: [] }).map((file) => file.path),
+    ["app/routers/x.py", "app/a.py", "README.md"],
+  );
+  assert.equal(saved[0].path, "README.md");
+});
+
+test("pruneTree keeps matching files and their folders under the same names", () => {
+  const tree = fileTree(["pkg/src/a.ts", "pkg/util.ts", "docs/b.md", "README.md"]);
+  assert.deepEqual(pruneTree(tree, new Set(["pkg/src/a.ts"])), [
+    {
+      kind: "dir",
+      name: "pkg",
+      path: "pkg",
+      children: [
+        {
+          kind: "dir",
+          name: "src",
+          path: "pkg/src",
+          children: [{ kind: "file", name: "a.ts", path: "pkg/src/a.ts" }],
+        },
+      ],
+    },
+  ]);
+  assert.deepEqual(pruneTree(tree, new Set()), []);
 });

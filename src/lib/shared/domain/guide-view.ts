@@ -39,6 +39,11 @@ export function filesForDiff(guide: GuideFiles): FileChange[] {
   return [...map.values()].sort((a, b) => compareDirPaths(a.path, b.path));
 }
 
+/** The files of the Diff in tree order. A saved diff arrives in the provider's order. */
+export function orderedDiffFiles(saved: FileChange[] | undefined, guide: GuideFiles): FileChange[] {
+  return saved ? saved.slice().sort((a, b) => compareDirPaths(a.path, b.path)) : filesForDiff(guide);
+}
+
 export function compareDirPaths(a: string, b: string): number {
   const left = a.split("/");
   const right = b.split("/");
@@ -123,6 +128,15 @@ export function fileTree(paths: string[]): FileTreeNode[] {
     insertPath(root, parts, path);
   }
   return compactNodes(nodesFrom(root, ""));
+}
+
+/** The tree with only these files and the folders that hold them, under the same folder names. */
+export function pruneTree(nodes: FileTreeNode[], keep: ReadonlySet<string>): FileTreeNode[] {
+  return nodes.flatMap((node): FileTreeNode[] => {
+    if (node.kind === "file") return keep.has(node.path) ? [node] : [];
+    const children = pruneTree(node.children, keep);
+    return children.length ? [{ ...node, children }] : [];
+  });
 }
 
 export type GuideStop = { chapterId: string; path: string };

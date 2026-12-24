@@ -1,11 +1,12 @@
 <script lang="ts">
+  import Search from "@lucide/svelte/icons/search";
   import type { FileChange, GuideV1 } from "$lib/shared/contracts/guide";
-  import { chapterNumbers, filesForDiff, fileTree } from "$lib/shared/domain/guide-view";
+  import { chapterNumbers, fileTree, orderedDiffFiles, pruneTree } from "$lib/shared/domain/guide-view";
   import { guidePresentsWalkthrough } from "$lib/shared/domain/overview";
   import { headerThreads, projectComposerAnchor, projectInlineThreads, threadsAfter } from "$lib/shared/domain/comment-slots";
   import { composerSession } from "$lib/client/state/composer.svelte";
   import CodeFile from "../code/CodeFile.svelte";
-  import type { FileChapters } from "../code/project";
+  import { fileDiffStats, type FileChapters } from "../code/project";
   import { chapterLinks } from "../guide/project";
   import { prefs } from "$lib/client/state/preferences.svelte";
   import { resizeRail } from "$lib/client/browser/interaction";
@@ -31,8 +32,29 @@
     onopenchapter?: (chapterId: string, path: string, id: string) => void;
   } = $props();
 
-  const rows = $derived(files ?? filesForDiff(guide));
+  const rows = $derived(orderedDiffFiles(files, guide));
   const tree = $derived(fileTree(rows.map((row) => row.path)));
+  const counts = $derived(Object.fromEntries(rows.map((row) => [row.path, fileDiffStats(row)])));
+
+  let filter = $state("");
+  // Folders closed while filtering. The saved ones stay as they are for when the filter is cleared.
+  let filterShut = $state(new Set<string>());
+  const query = $derived(filter.trim().toLowerCase());
+  const shownTree = $derived(
+    query
+      ? pruneTree(
+          tree,
+          new Set(rows.map((row) => row.path).filter((path) => path.toLowerCase().includes(query))),
+        )
+      : tree,
+  );
+
+  function toggleDir(path: string): void {
+    if (!query) return toggleCollapsedDir(path);
+    const next = new Set(filterShut);
+    if (!next.delete(path)) next.add(path);
+    filterShut = next;
+  }
   const ids = $derived(
     Object.fromEntries(rows.map((row, index) => [row.path, `diff-file-${index}`])),
   );
@@ -54,7 +76,7 @@
 
   const viewed = $derived(session.viewed);
   const collapsed = $derived(session.collapsed);
-  const collapsedDirs = $derived(session.collapsedDirs);
+  const collapsedDirs = $derived(query ? filterShut : session.collapsedDirs);
   const slots = $derived(
     projectInlineThreads(threadSession.threads, rows, {
       layout: prefs.diffLayout,
@@ -116,15 +138,29 @@
 <nav aria-label="Files" hidden={!visible}>
   <button type="button" class="col-handle" data-rail="sidebar" aria-label="Resize file list" use:resizeRail></button>
   <div class="nav-label">Files</div>
+  <div class="tree-filter">
+    <Search size={16} aria-hidden="true" />
+    <input
+      type="search"
+      placeholder="Filter files"
+      aria-label="Filter files"
+      bind:value={filter}
+      oninput={() => (filterShut = new Set())}
+    />
+  </div>
   <FileTree
-    nodes={tree}
+    nodes={shownTree}
     {selected}
     {viewed}
     {collapsedDirs}
     {ids}
+    {counts}
     onjump={(path, id) => jump(path, id, mainEl)}
-    ontoggleDir={toggleCollapsedDir}
+    ontoggleDir={toggleDir}
   />
+  {#if query && !shownTree.length}
+    <p class="nav-empty" role="status">No file matches.</p>
+  {/if}
 </nav>
 <main bind:this={mainEl} hidden={!visible} use:spyFiles={visible}>
   <div class="main-inner">

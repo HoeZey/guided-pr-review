@@ -1203,9 +1203,48 @@ main {
 }
 
 .file-link.tree-file {
+  /* Without room for the counts, they run into the empty indent, not out of the tree. */
+  justify-content: flex-end;
   padding-left: calc(22px + var(--tree-depth, 0) * 12px);
 }
 
+.tree-file .file-link-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-file .stats {
+  flex: none;
+  padding-left: 10px;
+}
+
+.tree-filter {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.tree-filter svg {
+  position: absolute;
+  top: 9px;
+  left: 10px;
+  color: var(--faint);
+  pointer-events: none;
+}
+
+.tree-filter input {
+  display: block;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px 0 34px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-code);
+  color: var(--text);
+  font-size: 14px;
+}
 
 .tree-dir {
   display: flex;
@@ -1667,6 +1706,10 @@ main {
   /* The free space left of the explanation column, so the dots never cover it. */
   width: var(--guide-pad);
   pointer-events: none;
+}
+
+.toc-anchor[hidden] {
+  display: none;
 }
 
 .toc-cluster {

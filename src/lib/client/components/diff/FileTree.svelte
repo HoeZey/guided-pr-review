@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { FileTreeNode } from "$lib/shared/domain/guide-view";
+  import DiffStats from "../code/DiffStats.svelte";
   import FileTree from "./FileTree.svelte";
 
   let {
@@ -9,6 +10,7 @@
     viewed,
     collapsedDirs,
     ids,
+    counts,
     onjump,
     ontoggleDir,
   }: {
@@ -18,6 +20,7 @@
     viewed: ReadonlySet<string>;
     collapsedDirs: ReadonlySet<string>;
     ids: Record<string, string>;
+    counts: Record<string, { additions: number; deletions: number }>;
     onjump: (path: string, id: string) => void;
     ontoggleDir: (path: string) => void;
   } = $props();
@@ -48,6 +51,7 @@
           {viewed}
           {collapsedDirs}
           {ids}
+          {counts}
           {onjump}
           {ontoggleDir}
         />
@@ -67,6 +71,7 @@
       onclick={() => id && onjump(node.path, id)}
     >
       <span class="file-link-name">{node.name}</span>
+      <DiffStats {...counts[node.path]} />
     </button>
   {/if}
 {/each}
