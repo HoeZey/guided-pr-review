@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openHome } from "./open-home.ts";
 import { openTab } from "./open-tab.ts";
 
 const THEMES = ["dark", "light"] as const;
@@ -11,6 +12,10 @@ const MOCKUP = {
     removedWord: "rgb(101, 44, 58)",
     well: "rgb(20, 25, 38)",
     faint: "rgb(143, 155, 180)",
+    page: "rgb(27, 33, 48)",
+    card: "rgb(34, 42, 60)",
+    cardHover: "rgb(40, 49, 71)",
+    bookHover: "rgb(40, 49, 71)",
   },
   light: {
     accent: "rgb(94, 106, 210)",
@@ -20,20 +25,15 @@ const MOCKUP = {
     removedWord: "rgb(251, 208, 215)",
     well: "rgb(255, 255, 255)",
     faint: "rgb(93, 105, 131)",
+    page: "rgb(237, 241, 246)",
+    card: "rgb(255, 255, 255)",
+    cardHover: "rgb(247, 249, 252)",
+    bookHover: "rgb(221, 228, 237)",
   },
 } as const;
 
 async function useTheme(page: Page, theme: (typeof THEMES)[number]) {
   await page.addInitScript((value) => localStorage.setItem("guided-pr-review-theme", value), theme);
-}
-
-async function openHome(page: Page) {
-  await page.goto("/");
-  await expect(page.locator(".home-card").first()).toBeVisible();
-  // Both stubs exit with 1, so both providers show as signed out.
-  await expect(page.locator('p[data-connection="github"]')).toContainText("gh auth login");
-  await expect(page.locator('p[data-connection="azure-devops"]')).toContainText("az login");
-  await expect(page.locator("[data-signed-out]")).toHaveCount(2);
 }
 
 /** Text under 4.5 to 1 and icons under 3 to 1, against the surfaces actually painted behind them. */
@@ -102,7 +102,9 @@ function lowContrast(page: Page): Promise<string[]> {
       const svg = shape.closest("svg")!;
       if (!seen(svg)) continue;
       const style = getComputedStyle(shape);
-      const colour = style.stroke !== "none" ? style.stroke : style.fill;
+      // The stroke of the book's dot is the gap around it, in the colour of the surface.
+      const gap = shape.matches(".guide-book .dot");
+      const colour = style.stroke !== "none" && !gap ? style.stroke : style.fill;
       check(svg, colour, 3, `icon in ${name(svg.parentElement!)}`);
     }
     for (const input of document.querySelectorAll<HTMLInputElement>("input[placeholder]")) {
@@ -339,6 +341,63 @@ for (const theme of THEMES) {
       "border-left-color",
       here,
     );
+  });
+
+  test(`the gap around the dot of an outdated book has the colour under it, ${theme}`, async ({
+    page,
+  }) => {
+    await useTheme(page, theme);
+    const surfaces = MOCKUP[theme];
+    const book = page.locator('main:not([hidden]) button[data-guide-book="yellow"]');
+    const expectOn = async (surface: string, when: string) => {
+      const drawn = await book.evaluate((el) => {
+        let under: Element = el;
+        while (getComputedStyle(under).backgroundColor === "rgba(0, 0, 0, 0)") {
+          under = under.parentElement!;
+        }
+        return {
+          gap: getComputedStyle(el.querySelector(".dot")!).stroke,
+          surface: getComputedStyle(under).backgroundColor,
+        };
+      });
+      expect.soft(drawn, when).toEqual({ gap: surface, surface });
+    };
+    const focusBookByKeyboard = async () => {
+      await book.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(book).toBeFocused();
+    };
+
+    await openHome(page);
+    const card = page.locator('.home-card:has([data-guide-book="yellow"])');
+    const title = card.locator(".home-card-title");
+    await expectOn(surfaces.card, "Home, at rest");
+    await title.hover();
+    await expectOn(surfaces.cardHover, "Home, pointer on the card");
+    await book.hover();
+    await expectOn(surfaces.bookHover, "Home, pointer on the book");
+    await title.hover();
+    await focusBookByKeyboard();
+    await expectOn(surfaces.bookHover, "Home, focus on the book and pointer on the card");
+    await page.mouse.move(0, 0);
+    await expectOn(surfaces.bookHover, "Home, focus on the book");
+    await book.blur();
+    // A card is pending only while the app fetches its pull request, so set the class here.
+    await card.evaluate((el) => el.classList.add("is-pending"));
+    await title.hover();
+    await expectOn(surfaces.card, "Home, pointer on a pending card");
+    await book.hover();
+    await expectOn(surfaces.bookHover, "Home, pointer on the book of a pending card");
+
+    await openTab(page, "guide", "outdated");
+    await page.mouse.move(0, 0);
+    await expectOn(surfaces.page, "Guide, at rest");
+    await book.hover();
+    await expectOn(surfaces.bookHover, "Guide, pointer on the book");
+    await page.mouse.move(0, 0);
+    await focusBookByKeyboard();
+    await expectOn(surfaces.bookHover, "Guide, focus on the book");
   });
 
   test(`the file filter has the mockup's icon, height and surface, ${theme}`, async ({ page }) => {

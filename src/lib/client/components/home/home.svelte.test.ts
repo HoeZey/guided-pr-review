@@ -103,6 +103,61 @@ function homeSection(root: ParentNode, title: string): HTMLDetailsElement {
   return section;
 }
 
+test("the grey and yellow books copy the guide prompt, the green one is not a button", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const fetchSpy = homeFetch();
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  vi.stubGlobal("fetch", fetchSpy);
+  const root = renderHome();
+  await tick();
+  const path = location.pathname;
+  for (const status of ["grey", "yellow"]) {
+    const book = root.querySelector<HTMLButtonElement>(`button[data-guide-book="${status}"]`)!;
+    const card = book.closest(".home-card")!;
+    const url = card.querySelector("a.host-link")!.getAttribute("href");
+    expect(!!book.querySelector("svg .dot")).toBe(status === "yellow");
+    book.click();
+    await vi.waitFor(() => {
+      expect(card.querySelector('[role="status"]')!.textContent).toBe("Copied");
+    });
+    expect(writeText).toHaveBeenLastCalledWith(`/guided-pr-review ${url}`);
+    expect(card.querySelector("[data-prompt-text]")).toBeNull();
+  }
+  expect(location.pathname).toBe(path);
+  const green = root.querySelector('[data-guide-book="green"]')!;
+  expect(green.closest("button")).toBeNull();
+  expect(green.querySelector("svg .dot")).toBeNull();
+});
+
+test("a refused clipboard shows the prompt as text until Escape or an outside press", async () => {
+  vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("blocked")) } });
+  vi.stubGlobal("fetch", homeFetch());
+  const root = renderHome();
+  await tick();
+  const book = root.querySelector<HTMLButtonElement>('button[data-guide-book="yellow"]')!;
+  const card = book.closest(".home-card")!;
+  const url = card.querySelector("a.host-link")!.getAttribute("href");
+  const shown = () => card.querySelector("[data-prompt-text]");
+  const press = (target: Element) =>
+    target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  for (const dismiss of [
+    () => book.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    () => press(document.body),
+  ]) {
+    book.click();
+    await vi.waitFor(() => {
+      expect(shown()?.textContent).toBe(`/guided-pr-review ${url}`);
+    });
+    expect(card.querySelector('[role="status"]')!.textContent).toBe("Could not copy");
+    press(shown()!);
+    await tick();
+    expect(shown()).toBeTruthy();
+    dismiss();
+    await tick();
+    expect(shown()).toBeNull();
+  }
+});
+
 test("Home restores a collapsed section and keeps the next choice", async () => {
   localStorage.setItem(
     HOME_GROUPS_KEY,
@@ -160,13 +215,13 @@ test("hydration renders projected Home from page data without refetching list or
   expect(root.textContent).not.toContain("Generate guide");
   expect(root.textContent).not.toContain("Open saved");
   expect(root.querySelector('[data-guide-book="green"]')?.getAttribute("aria-label")).toBe(
-    "The guide is up to date",
+    "Guide up to date",
   );
   expect(root.querySelector('[data-guide-book="yellow"]')?.getAttribute("aria-label")).toBe(
-    "Guide stale. Ask your coding agent to update the guide",
+    "Guide out of date. Copy the update prompt",
   );
   expect(root.querySelector('[data-guide-book="grey"]')?.getAttribute("aria-label")).toBe(
-    "Guide missing. Ask your coding agent to generate the guide",
+    "No guide yet. Copy the prompt",
   );
   expect(root.querySelector('[data-guide-book="grey"] svg path')?.getAttribute("d")).toContain(
     "M4 19.5",

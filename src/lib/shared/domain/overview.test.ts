@@ -6,6 +6,7 @@ import {
   HOME_PATH,
   cardAge,
   guideBookHover,
+  guidePrompt,
   guidePresentsWalkthrough,
   homeCardAction,
   catalogHasNewChanges,
@@ -31,6 +32,15 @@ function summary(overrides: Partial<ReviewSummary> = {}): ReviewSummary {
     ...overrides,
   };
 }
+
+test("the guide prompt names the pull request URL, else the range, else base and head", () => {
+  const { base, head } = summary();
+  const url = "https://github.com/tidewater/orchard/pull/7";
+  assert.equal(guidePrompt({ webUrl: url, range: "main...x", base, head }), `/guided-pr-review ${url}`);
+  assert.equal(guidePrompt({ range: "main...x", base, head }), "/guided-pr-review main...x");
+  assert.equal(guidePrompt({ base, head }), `/guided-pr-review ${base}...${head}`);
+  assert.equal(projectHomeCards([summary()])[0].prompt, "/guided-pr-review main...feature/one");
+});
 
 test("projectHomeCards lists every saved review once", () => {
   const local = summary({ id: "local-1", title: "Local" });
@@ -576,7 +586,7 @@ test("a changed saved diff marks the book yellow and the title still opens the s
   assert.equal(card.reviewId, "saved-1101");
   assert.equal(homeCardAction(card, true), "open-saved");
   assert.equal(homeCardAction(card, false), "open-saved");
-  assert.equal(guideBookHover(card.bookStatus), "Guide stale. Ask your coding agent to update the guide");
+  assert.equal(guideBookHover(card.bookStatus), "Guide out of date. Copy the update prompt");
 });
 
 test("Open saved keeps the old review and a persistent Outdated warning", () => {
@@ -883,7 +893,7 @@ test("projection covers grey, yellow, green, and archived book states", () => {
             outdated: false,
             archived: false,
             action: "open-saved",
-            hover: "The guide is up to date",
+            hover: "Guide up to date",
           },
           {
             title: "Needs a guide",
@@ -892,7 +902,7 @@ test("projection covers grey, yellow, green, and archived book states", () => {
             outdated: false,
             archived: false,
             action: "open-saved",
-            hover: "Guide missing. Ask your coding agent to generate the guide",
+            hover: "No guide yet. Copy the prompt",
           },
         ],
       },
@@ -907,7 +917,7 @@ test("projection covers grey, yellow, green, and archived book states", () => {
             outdated: true,
             archived: false,
             action: "open-saved",
-            hover: "Guide stale. Ask your coding agent to update the guide",
+            hover: "Guide out of date. Copy the update prompt",
           },
         ],
       },
@@ -922,7 +932,7 @@ test("projection covers grey, yellow, green, and archived book states", () => {
             outdated: false,
             archived: true,
             action: "open-saved",
-            hover: "The guide is up to date",
+            hover: "Guide up to date",
           },
         ],
       },

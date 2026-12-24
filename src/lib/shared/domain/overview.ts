@@ -27,6 +27,8 @@ export type HomeCard = {
   provider?: CatalogPullRequest["provider"];
   repository: { owner: string; name: string } | undefined;
   webUrl: string | undefined;
+  /** What the grey and the yellow book put on the clipboard. */
+  prompt: string;
   reviewId: string | undefined;
   hasGuide: boolean;
   outdated: boolean;
@@ -117,9 +119,19 @@ export function homeCardAction(
 }
 
 export function guideBookHover(status: GuideBookStatus): string {
-  if (status === "grey") return "Guide missing. Ask your coding agent to generate the guide";
-  if (status === "yellow") return "Guide stale. Ask your coding agent to update the guide";
-  return "The guide is up to date";
+  if (status === "grey") return "No guide yet. Copy the prompt";
+  if (status === "yellow") return "Guide out of date. Copy the update prompt";
+  return "Guide up to date";
+}
+
+/** The coding agent prompt that makes or updates the guide of a review. */
+export function guidePrompt(review: {
+  webUrl?: string;
+  range?: string;
+  base?: string;
+  head?: string;
+}): string {
+  return `/guided-pr-review ${review.webUrl || review.range || `${review.base}...${review.head}`}`;
 }
 
 export function resolveOverviewView(
@@ -183,6 +195,7 @@ export function projectHomeCards(reviews: readonly ReviewSummary[]): HomeCard[] 
           }
         : undefined,
       webUrl: review.pullRequest?.webUrl,
+      prompt: guidePrompt({ ...review, webUrl: review.pullRequest?.webUrl }),
       reviewId: review.id,
       hasGuide,
       outdated: false,
@@ -231,6 +244,7 @@ function catalogCard(
       name: item.repository.name,
     },
     webUrl: item.webUrl,
+    prompt: guidePrompt({ webUrl: item.webUrl }),
     reviewId: review?.id,
     hasGuide,
     outdated,

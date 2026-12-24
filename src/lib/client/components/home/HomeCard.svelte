@@ -1,16 +1,14 @@
 <script lang="ts">
-  import Book from "@lucide/svelte/icons/book";
-  import BookOpen from "@lucide/svelte/icons/book-open";
   import type { StoredAction } from "$lib/shared/contracts/catalog";
   import { pullRequestSyncKey } from "$lib/shared/contracts/provenance";
   import type { HomeCard } from "$lib/shared/domain/overview";
   import {
     cardAge,
-    guideBookHover,
     homeCardAction,
     reviewPath,
   } from "$lib/shared/domain/overview";
   import { homeUi, queueHomeAction } from "$lib/client/state/home.svelte";
+  import GuideBook from "../GuideBook.svelte";
   import ProviderIcon from "../ProviderIcon.svelte";
   import DiffStats from "../code/DiffStats.svelte";
 
@@ -40,7 +38,6 @@
   const kind = $derived(homeCardAction(card, agentConnected));
   const busy = $derived(Boolean(inflight));
   const pending = $derived(kind === "disabled-host" || busy);
-  const bookHover = $derived(guideBookHover(card.bookStatus));
 
   function queueOpen(): void {
     if (!card.openTarget) return;
@@ -90,20 +87,7 @@
     <span class="home-card-size">
       <DiffStats additions={card.additions ?? 0} deletions={card.deletions ?? 0} grouped />
     </span>
-    <span
-      class="home-card-book"
-      class:is-grey={card.bookStatus === "grey"}
-      class:is-yellow={card.bookStatus === "yellow"}
-      class:is-green={card.bookStatus === "green"}
-      data-guide-book={card.bookStatus}
-      aria-label={bookHover}
-    >
-      {#if card.bookStatus === "grey"}
-        <Book size={20} aria-hidden="true" />
-      {:else}
-        <BookOpen size={20} aria-hidden="true" />
-      {/if}
-    </span>
+    <GuideBook status={card.bookStatus} prompt={card.prompt} />
     {#if card.webUrl}
       <a
         class="icon-btn host-link"

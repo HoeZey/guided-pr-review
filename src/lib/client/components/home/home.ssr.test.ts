@@ -77,7 +77,7 @@ test("SSR Home HTML contains projected groups, badges, ranges, and states before
   expect(body).toContain('data-guide-book="grey"');
   expect(body).toContain('data-archive-status="Merged"');
   expect(body).toContain('data-archive-status="Closed"');
-  expect(body).not.toContain("No guide");
+  expect(body).not.toContain(">No guide<");
   expect(body).not.toContain("Update Diff");
   expect(body).not.toContain("Open saved");
   expect(body).not.toContain("Generate guide");
@@ -128,7 +128,7 @@ test("a card shows the lines of its saved diff, grouped by thousands, and no zer
       },
     },
   });
-  const sizes = [...body.matchAll(/<span class="home-card-size">(.*?)<\/span>(?:\s|<!--[^>]*-->)*<span(?= class="home-card-book)/gs)].map(
+  const sizes = [...body.matchAll(/<span class="home-card-size">(.*?)<\/span>(?:\s|<!--[^>]*-->)*<span(?= class="guide-book)/gs)].map(
     (match) => match[1].replace(/<[^>]*>/g, "").trim(),
   );
   expect(sizes).toEqual(["+12,345 −7", "+4", ""]);

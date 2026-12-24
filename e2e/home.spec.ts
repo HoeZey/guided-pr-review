@@ -5,7 +5,7 @@ const CARD = ".home-card:visible";
 /** The same part has the same right edge on every card that shows it. */
 async function expectLinedUp(page: Page, size: string) {
   // A local card has no host link, and its book still sits in the same column.
-  for (const selector of [".home-card-size .add", ".home-card-size .del", ".home-card-book"]) {
+  for (const selector of [".home-card-size .add", ".home-card-size .del", ".guide-book"]) {
     const found = await page
       .locator(`${CARD} ${selector}`)
       .evaluateAll((parts) => parts.map((el) => Math.round(el.getBoundingClientRect().right)));
@@ -17,7 +17,7 @@ async function expectLinedUp(page: Page, size: string) {
 /** The space between the title, the two numbers and the book of one card. */
 const gaps = (card: Locator) =>
   card.evaluate((el) => {
-    const boxes = [".home-card-open", ".add", ".del", ".home-card-book"].map((selector) =>
+    const boxes = [".home-card-open", ".add", ".del", ".guide-book"].map((selector) =>
       el.querySelector(selector)!.getBoundingClientRect(),
     );
     return boxes.slice(1).map((box, i) => box.left - boxes[i].right);
@@ -143,7 +143,7 @@ const brokenRows = (page: Page, oneRow: boolean) =>
       if (!near(text.left, start) || !near(text.right, end)) {
         out.push(`"${name}" has ${Math.round(text.width)} of ${Math.round(end - start)}px`);
       }
-      const row = [".home-card-size", ".home-card-book", ".host-link, .host-link-space"].map(box);
+      const row = [".home-card-size", ".guide-book", ".host-link, .host-link-space"].map(box);
       if (row.some((part) => part.top < text.bottom)) out.push(`a part beside "${name}"`);
       if (!near(row[0].left, start)) out.push(`numbers of "${name}" not at the left`);
       if (!near(row[2].right, end)) out.push(`link of "${name}" not at the right`);

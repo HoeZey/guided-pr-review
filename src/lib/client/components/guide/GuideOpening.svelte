@@ -1,10 +1,11 @@
 <script lang="ts">
-  import BookOpen from "@lucide/svelte/icons/book-open";
   import type { CatalogSnapshot } from "$lib/shared/contracts/catalog";
   import type { GuideV1 } from "$lib/shared/contracts/guide";
   import type { ReviewDiff } from "$lib/shared/contracts/persistence";
   import { formatCopy } from "$lib/shared/domain/guide-view";
+  import { guidePrompt } from "$lib/shared/domain/overview";
   import DiffStats from "../code/DiffStats.svelte";
+  import GuideBook from "../GuideBook.svelte";
   import { projectOpening } from "./project";
 
   let {
@@ -20,7 +21,6 @@
   } = $props();
 
   const opening = $derived(projectOpening(guide, diff, catalog, outdatedWarning));
-  const bookLabel = $derived(opening.outdated ? "Guide out of date" : "Guide up to date");
 </script>
 
 <section class="guide-opening">
@@ -50,9 +50,10 @@
       {/if}
       <dt>Guide</dt>
       <dd>
-        <span class="opening-book" class:is-outdated={opening.outdated} role="img" aria-label={bookLabel} title={bookLabel}>
-          <BookOpen size={20} aria-hidden="true" />
-        </span>
+        <GuideBook
+          status={opening.outdated ? "yellow" : "green"}
+          prompt={guidePrompt({ ...guide, webUrl: guide.source?.webUrl })}
+        />
       </dd>
     </dl>
     {#if opening.description}

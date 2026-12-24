@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { mount, tick, unmount } from "svelte";
 import { pullRequestSyncKey } from "$lib/shared/contracts/provenance";
 import type { ReviewPageData } from "$lib/shared/page-data";
@@ -10,6 +10,7 @@ let mounted: ReturnType<typeof mount> | null = null;
 let host: HTMLDivElement | null = null;
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   if (mounted) unmount(mounted);
   mounted = null;
   host?.remove();
@@ -153,8 +154,14 @@ test.each([
     { diff: { sourceCommit: "c".repeat(40), targetCommit: BASE, files: [] } },
   ],
 ])("the guide is out of date when %s", async (_, over) => {
-  const opening = await openingOf(hostedPage(over));
-  expect(opening.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Guide out of date");
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const page = hostedPage(over);
+  const opening = await openingOf(page);
+  const book = opening.querySelector<HTMLButtonElement>('button[data-guide-book="yellow"]')!;
+  expect(book.getAttribute("aria-label")).toBe("Guide out of date. Copy the update prompt");
+  book.click();
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`/guided-pr-review ${page.guide.source!.webUrl}`));
 });
 
 test("a local review leaves out what it does not have, labels included", async () => {

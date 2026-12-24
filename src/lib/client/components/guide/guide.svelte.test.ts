@@ -154,14 +154,22 @@ test("tab away and back keeps Guide selection and scroll", async () => {
   expect(guideMain.hasAttribute("hidden")).toBe(false);
 });
 
-test("unchaptered Guide shows coding-agent copy with no Generate guide button", async () => {
-  const root = renderGuide(GUIDE_UNCHAPTERED, "rev-2");
+test("unchaptered Guide shows the prompt with a copy button and no Generate guide button", async () => {
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("blocked")).mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const root = renderGuide({ ...GUIDE_UNCHAPTERED, range: "main...feature/pin" }, "rev-2");
   await tick();
-  expect(root.querySelector(".outcome-empty h2")?.textContent).toBe("No guide");
-  expect(root.textContent).toContain(
-    "Ask your coding agent to generate a reading-order guide.",
-  );
-  expect(root.querySelector(".outcome-empty button")).toBeNull();
+  const empty = root.querySelector(".outcome-empty")!;
+  expect(empty.querySelector("h2")?.textContent).toBe("No guide");
+  const prompt = "/guided-pr-review main...feature/pin";
+  expect(empty.querySelector("code")?.textContent).toBe(prompt);
+  const copy = empty.querySelector<HTMLButtonElement>("[data-copy-prompt]")!;
+  const status = () => empty.querySelector('[role="status"]')!.textContent;
+  copy.click();
+  await vi.waitFor(() => expect(status()).toBe("Could not copy"));
+  copy.click();
+  await vi.waitFor(() => expect(status()).toBe("Copied"));
+  expect(writeText).toHaveBeenLastCalledWith(prompt);
   expect(root.querySelector("[data-queue-generate]")).toBeNull();
   expect(root.querySelector(".guide-section")).toBeNull();
 });

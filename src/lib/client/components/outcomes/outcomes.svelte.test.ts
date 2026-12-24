@@ -199,7 +199,7 @@ test("empty Guide shows coding-agent copy with no Generate guide button", async 
   expect(empty.textContent).toContain(
     "Ask your coding agent to generate a reading-order guide.",
   );
-  expect(empty.querySelector(".outcome-empty button")).toBeNull();
+  expect(empty.querySelector(".outcome-empty code")?.textContent).toMatch(/^\/guided-pr-review /);
   expect(empty.querySelector("[data-queue-generate]")).toBeNull();
   expect(empty.textContent).not.toContain("Generate guide");
   expect(empty.textContent).not.toContain("This review is a Diff");

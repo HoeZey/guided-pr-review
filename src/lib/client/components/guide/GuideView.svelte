@@ -3,7 +3,7 @@
   import type { CatalogSnapshot } from "$lib/shared/contracts/catalog";
   import type { GuideV1 } from "$lib/shared/contracts/guide";
   import type { ReviewDiff } from "$lib/shared/contracts/persistence";
-  import { guidePresentsWalkthrough } from "$lib/shared/domain/overview";
+  import { guidePresentsWalkthrough, guidePrompt } from "$lib/shared/domain/overview";
   import {
     chapterNumbers,
     type ChapterHunks,
@@ -312,7 +312,7 @@
         {/each}
       </div>
     {:else}
-      <GenerateGuideEmpty />
+      <GenerateGuideEmpty prompt={guidePrompt({ ...guide, webUrl: guide.source?.webUrl })} />
     {/if}
   </div>
 </main>

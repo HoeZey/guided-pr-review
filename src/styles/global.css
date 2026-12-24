@@ -555,7 +555,9 @@ textarea::placeholder {
   gap: 10px;
 }
 
+/* --under is the surface behind the book, so the gap around its dot can match it. */
 .home-card {
+  --under: var(--bg-elevated);
   position: relative;
   display: flex;
   align-items: center;
@@ -563,15 +565,15 @@ textarea::placeholder {
   padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--bg-elevated);
+  background: var(--under);
 }
 
 .home-card:hover {
-  background: var(--bg-card-hover);
+  --under: var(--bg-card-hover);
 }
 
 .home-card.is-pending:hover {
-  background: var(--bg-elevated);
+  --under: var(--bg-elevated);
 }
 
 .home-card-open {
@@ -681,21 +683,48 @@ textarea::placeholder {
   color: var(--removed-text);
 }
 
-.home-card-book {
+.guide-book-wrap {
   position: relative;
-  width: 20px;
+  display: inline-flex;
+}
+
+.guide-book {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
   color: var(--faint);
 }
 
-.home-card-book svg {
+button.guide-book {
+  cursor: pointer;
+}
+
+button.guide-book:hover,
+button.guide-book:focus-visible {
+  --under: var(--bg-hover);
+  background: var(--under);
+}
+
+.guide-book svg {
+  overflow: visible;
   pointer-events: none;
 }
 
-.home-card-book::after {
-  content: attr(aria-label);
+/* A dot, so the state does not depend on colour alone. The stroke is the gap around it. */
+.guide-book .dot {
+  fill: currentColor;
+  stroke: var(--under);
+  stroke-width: 2.5;
+}
+
+.guide-book::after,
+.guide-book-said:not(:empty),
+.guide-book-prompt {
   position: absolute;
   z-index: 5;
   right: 0;
@@ -707,25 +736,45 @@ textarea::placeholder {
   font-size: 11px;
   line-height: 1.3;
   white-space: nowrap;
+}
+
+.guide-book::after {
+  content: attr(aria-label);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
 }
 
-.home-card-book:hover::after {
+.guide-book:hover::after,
+.guide-book:focus-visible::after {
   opacity: 1;
   visibility: visible;
 }
 
-.home-card-book.is-grey {
-  color: var(--faint);
+.guide-book.has-said::after {
+  content: none;
 }
 
-.home-card-book.is-yellow {
+.guide-book-said {
+  position: absolute;
+}
+
+.guide-book-prompt {
+  top: calc(100% + 4px);
+  bottom: auto;
+  width: max-content;
+  max-width: min(60ch, 70vw);
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.guide-book.is-yellow {
   color: var(--book-old);
 }
 
-.home-card-book.is-green {
+.guide-book.is-green {
   color: var(--added-text);
 }
 
@@ -1479,6 +1528,35 @@ main {
   line-height: 1.2;
 }
 
+.guide-prompt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 16px;
+  background: var(--bg-hover);
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.guide-prompt code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.guide-prompt button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.guide-prompt-said {
+  min-height: 1.5em;
+  font-size: 13px;
+}
+
 .guide-section-head h2 {
   margin: 0;
   font-size: 26px;
@@ -1718,6 +1796,7 @@ main {
 }
 
 .opening-facts {
+  --under: var(--bg);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 18px;
@@ -1739,27 +1818,22 @@ main {
   font-size: inherit;
 }
 
-.opening-book {
-  display: inline-flex;
+.opening-facts .guide-book {
+  margin: -4px;
   vertical-align: middle;
-  color: var(--added-text);
 }
 
-.opening-book.is-outdated {
-  position: relative;
-  color: var(--book-old);
+/* The book sits at the left of its column, so what it says opens to the right. */
+.opening-facts .guide-book::after,
+.opening-facts .guide-book-said:not(:empty),
+.opening-facts .guide-book-prompt {
+  right: auto;
+  left: 0;
 }
 
-/* A dot, so the state does not depend on colour alone. */
-.opening-book.is-outdated::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: -3px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
+/* It starts after the labels, so on a narrow screen it has less room than on Home. */
+.opening-facts .guide-book-prompt {
+  max-width: min(60ch, 60vw);
 }
 
 .opening-cols .desc {
