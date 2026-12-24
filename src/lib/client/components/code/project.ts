@@ -38,29 +38,6 @@ export function languageFor(file: Pick<FileChange, "language" | "path">): string
   return LANG_BY_EXT[ext] || "";
 }
 
-function countLines(lines: DiffLine[] | undefined): { additions: number; deletions: number } {
-  let additions = 0;
-  let deletions = 0;
-  for (const line of lines || []) {
-    if (line.type === "added") additions += 1;
-    if (line.type === "removed") deletions += 1;
-  }
-  return { additions, deletions };
-}
-
-export function fileDiffStats(file: FileChange): { additions: number; deletions: number } {
-  if (typeof file.additions === "number" || typeof file.deletions === "number") {
-    return { additions: file.additions || 0, deletions: file.deletions || 0 };
-  }
-  const totals = { additions: 0, deletions: 0 };
-  for (const hunk of file.hunks || []) {
-    const n = countLines(hunk.lines);
-    totals.additions += n.additions;
-    totals.deletions += n.deletions;
-  }
-  return totals;
-}
-
 /** Digits in the longest line number of a file, so all its rows get the same gutter. */
 export function lineNumberDigits(file: Pick<FileChange, "hunks">): number {
   let last = 0;

@@ -2,9 +2,9 @@ import type { CatalogSnapshot } from "$lib/shared/contracts/catalog";
 import type { FileChange, GuideV1 } from "$lib/shared/contracts/guide";
 import type { ReviewDiff } from "$lib/shared/contracts/persistence";
 import { pullRequestSyncKey } from "$lib/shared/contracts/provenance";
-import { guideSpyFileIndex } from "$lib/shared/domain/guide-view";
+import { diffStats, guideSpyFileIndex } from "$lib/shared/domain/guide-view";
 import { catalogItemByKey, sourceCommitMoved, stripHeads } from "$lib/shared/domain/overview";
-import { fileDiffStats, type FileChapters } from "../code/project";
+import type { FileChapters } from "../code/project";
 
 export const OMITTED_CHAPTER_ID = "__omitted__";
 
@@ -31,9 +31,7 @@ export function projectOpening(
   const paths = new Set(changed.map((file) => file.path));
   if (!diff) for (const file of guide.omitted ?? []) paths.add(file.path);
 
-  const stats = changed.map(fileDiffStats);
-  let additions = stats.reduce((sum, file) => sum + file.additions, 0);
-  let deletions = stats.reduce((sum, file) => sum + file.deletions, 0);
+  let { additions, deletions } = diffStats(changed);
   if (!diff) {
     additions = guide.additions ?? additions;
     deletions = guide.deletions ?? deletions;

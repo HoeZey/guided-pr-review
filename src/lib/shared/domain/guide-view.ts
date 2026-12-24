@@ -194,6 +194,31 @@ export function guideSpyFileIndex(
   return idx;
 }
 
+/** Added and deleted lines of one file: its own counts, else its hunk lines. */
+export function fileDiffStats(file: FileChange): { additions: number; deletions: number } {
+  if (typeof file.additions === "number" || typeof file.deletions === "number") {
+    return { additions: file.additions || 0, deletions: file.deletions || 0 };
+  }
+  const totals = { additions: 0, deletions: 0 };
+  for (const hunk of file.hunks || []) {
+    for (const line of hunk.lines || []) {
+      if (line.type === "added") totals.additions += 1;
+      if (line.type === "removed") totals.deletions += 1;
+    }
+  }
+  return totals;
+}
+
+export function diffStats(files: readonly FileChange[]): { additions: number; deletions: number } {
+  const totals = { additions: 0, deletions: 0 };
+  for (const file of files) {
+    const stats = fileDiffStats(file);
+    totals.additions += stats.additions;
+    totals.deletions += stats.deletions;
+  }
+  return totals;
+}
+
 export function shownDiffCounts(s: { additions: number; deletions: number }): {
   additions?: number;
   deletions?: number;

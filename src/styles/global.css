@@ -576,6 +576,8 @@ textarea::placeholder {
   gap: 4px;
   color: inherit;
   text-decoration: none;
+  /* A branch name can be one long word, and must not widen the card. */
+  overflow-wrap: anywhere;
 }
 
 .home-card.is-pending .home-card-open {
@@ -624,6 +626,28 @@ textarea::placeholder {
   gap: 8px;
 }
 
+/* The numbers line up from card to card because nothing right of them changes width.
+   The deleted column fits seven digits, the most an 8 MB diff can hold. A long
+   added number grows to the left, into the space of the title. */
+.home-card-size {
+  min-width: 160px;
+  margin-right: 10px;
+}
+
+.home-card-size .stats {
+  display: grid;
+  grid-template-columns: 1fr 10ch;
+  gap: 8px;
+  justify-items: end;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.home-card-size .del {
+  grid-column: 2;
+}
+
 .home-card-status {
   font-size: 11px;
   font-weight: 500;
@@ -653,6 +677,7 @@ textarea::placeholder {
 
 .home-card-book {
   position: relative;
+  width: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -974,6 +999,11 @@ header h1 {
 .host-link {
   color: inherit;
   align-self: center;
+}
+
+/* A local card has no host link; its place stays so the columns match. */
+.host-link-space {
+  width: 28px;
 }
 
 .ado-mark,
@@ -2708,6 +2738,37 @@ main {
 
   .opening-facts {
     margin-bottom: 20px;
+  }
+
+  /* No room for columns: the text has the full width, and the rest goes on a row under it. */
+  .home-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .home-card-aside {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .home-card-size {
+    order: -1;
+    min-width: 0;
+    margin-right: auto;
+  }
+
+  .home-card-size .stats {
+    display: block;
+    white-space: normal;
+  }
+
+  /* A failure can be a long sentence, so it goes on a row of its own under the numbers. */
+  .home-card-status.is-failed {
+    order: 1;
+    flex-basis: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .guide-aside {

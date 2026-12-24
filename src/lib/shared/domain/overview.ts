@@ -32,6 +32,8 @@ export type HomeCard = {
   bookStatus: GuideBookStatus;
   archivedLabel?: ArchivedCardLabel;
   openTarget?: OpenActionTarget;
+  additions?: number;
+  deletions?: number;
 };
 
 export type HomeCardAction = "open-saved" | "queue-open" | "disabled-host";
@@ -166,6 +168,8 @@ export function projectHomeCards(reviews: readonly ReviewSummary[]): HomeCard[] 
       number: review.pullRequest?.number,
       isAuthor: false,
       date: review.addedAt,
+      additions: review.additions,
+      deletions: review.deletions,
       provider: review.pullRequest?.provider,
       repository: review.pullRequest
         ? {
@@ -213,6 +217,8 @@ function catalogCard(
     author: item.author,
     isAuthor: item.isAuthor,
     date: item.updatedAt,
+    additions: review?.additions,
+    deletions: review?.deletions,
     provider: item.provider,
     repository: {
       owner: item.repository.owner,

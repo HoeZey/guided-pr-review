@@ -12,6 +12,7 @@
   } from "$lib/shared/domain/overview";
   import { homeUi, queueHomeAction } from "$lib/client/state/home.svelte";
   import ProviderIcon from "../ProviderIcon.svelte";
+  import DiffStats from "../code/DiffStats.svelte";
 
   let {
     card,
@@ -86,6 +87,9 @@
         {card.archivedLabel}
       </span>
     {/if}
+    <span class="home-card-size">
+      <DiffStats additions={card.additions ?? 0} deletions={card.deletions ?? 0} grouped />
+    </span>
     <span
       class="home-card-book"
       class:is-grey={card.bookStatus === "grey"}
@@ -111,6 +115,8 @@
       >
         <ProviderIcon github={card.provider === "github"} />
       </a>
+    {:else}
+      <span class="host-link-space"></span>
     {/if}
   </div>
 </div>

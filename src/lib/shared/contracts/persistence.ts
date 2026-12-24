@@ -73,6 +73,9 @@ export const ReviewSummary = z
     syncKey: z.string().optional(),
     sourceCommit: z.string().optional(),
     diffCommit: z.string().optional(),
+    /** Lines of the saved diff. Absent without one. */
+    additions: z.number().int().min(0).optional(),
+    deletions: z.number().int().min(0).optional(),
     unchaptered: z.boolean().optional(),
     pullRequest: z
       .object({

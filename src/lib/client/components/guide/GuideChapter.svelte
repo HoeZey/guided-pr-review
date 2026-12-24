@@ -3,8 +3,8 @@
   import type { GuideV1 } from "$lib/shared/contracts/guide";
   import CodeFile from "../code/CodeFile.svelte";
   import DiffStats from "../code/DiffStats.svelte";
-  import { fileDiffStats, languageFor, pathParts, type FileChapters } from "../code/project";
-  import { formatCopy, linesHaveTerm, type ChapterHunks, type DiffLayout } from "$lib/shared/domain/guide-view";
+  import { languageFor, pathParts, type FileChapters } from "../code/project";
+  import { fileDiffStats, formatCopy, linesHaveTerm, type ChapterHunks, type DiffLayout } from "$lib/shared/domain/guide-view";
   import {
     headerThreads,
     threadsAfter,

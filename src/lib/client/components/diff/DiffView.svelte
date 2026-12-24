@@ -1,12 +1,12 @@
 <script lang="ts">
   import Search from "@lucide/svelte/icons/search";
   import type { FileChange, GuideV1 } from "$lib/shared/contracts/guide";
-  import { chapterNumbers, fileTree, orderedDiffFiles, pruneTree } from "$lib/shared/domain/guide-view";
+  import { chapterNumbers, fileDiffStats, fileTree, orderedDiffFiles, pruneTree } from "$lib/shared/domain/guide-view";
   import { guidePresentsWalkthrough } from "$lib/shared/domain/overview";
   import { headerThreads, projectComposerAnchor, projectInlineThreads, threadsAfter } from "$lib/shared/domain/comment-slots";
   import { composerSession } from "$lib/client/state/composer.svelte";
   import CodeFile from "../code/CodeFile.svelte";
-  import { fileDiffStats, type FileChapters } from "../code/project";
+  import type { FileChapters } from "../code/project";
   import { chapterLinks } from "../guide/project";
   import { prefs } from "$lib/client/state/preferences.svelte";
   import { resizeRail } from "$lib/client/browser/interaction";

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CommentThread } from "$lib/shared/contracts/comments";
   import type { FileChange } from "$lib/shared/contracts/guide";
-  import { hiddenRows, isUnchangedGap, type ChapterHunks, type DiffLayout } from "$lib/shared/domain/guide-view";
+  import { fileDiffStats, hiddenRows, isUnchangedGap, type ChapterHunks, type DiffLayout } from "$lib/shared/domain/guide-view";
   import type { CommentSlotSide } from "$lib/shared/domain/comment-slots";
   import { openCreateComposer, openLineComposer, composerSession } from "$lib/client/state/composer.svelte";
   import { threadSession } from "$lib/client/state/threads.svelte";
@@ -11,7 +11,7 @@
   import UnchangedGap from "./UnchangedGap.svelte";
   import UnifiedRow from "./UnifiedRow.svelte";
   import CommentStack from "./CommentStack.svelte";
-  import { fileDiffStats, languageFor, lineNumberDigits, projectHunkLines, type FileChapters } from "./project";
+  import { languageFor, lineNumberDigits, projectHunkLines, type FileChapters } from "./project";
   import { resizeSplit, syncSplitCommentSpacers, syncSplitScroll } from "$lib/client/browser/interaction";
 
   let {

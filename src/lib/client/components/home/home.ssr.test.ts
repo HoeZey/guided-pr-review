@@ -108,3 +108,42 @@ test("SSR Home does not card an unsaved catalog pull request", () => {
   expect(disconnected).not.toContain("skill must be running to open a pull request");
   expect(disconnected).toContain("Refresh");
 });
+
+test("a card shows the lines of its saved diff, grouped by thousands, and no zero", () => {
+  const sized = (id: string, size: { additions?: number; deletions?: number }) => ({
+    ...HOME_FIXTURE.reviews.find((review) => review.id === "saved-local")!,
+    id,
+    ...size,
+  });
+  const { body } = render(AppShell, {
+    props: {
+      data: {
+        ...HOME_FIXTURE,
+        catalog: [],
+        reviews: [
+          sized("large", { additions: 12345, deletions: 7 }),
+          sized("adds-only", { additions: 4, deletions: 0 }),
+          sized("no-diff", {}),
+        ],
+      },
+    },
+  });
+  const sizes = [...body.matchAll(/<span class="home-card-size">(.*?)<\/span>(?:\s|<!--[^>]*-->)*<span(?= class="home-card-book)/gs)].map(
+    (match) => match[1].replace(/<[^>]*>/g, "").trim(),
+  );
+  expect(sizes).toEqual(["+12,345 −7", "+4", ""]);
+  expect(body).toContain('<span class="add">+12,345</span>');
+  expect(body).toContain('<span class="del">−7</span>');
+});
+
+test("a catalog card shows the size of its saved review", () => {
+  const data = {
+    ...HOME_FIXTURE,
+    reviews: HOME_FIXTURE.reviews.map((review) =>
+      review.id === "saved-current" ? { ...review, additions: 31, deletions: 9 } : review,
+    ),
+  };
+  const { body } = render(AppShell, { props: { data } });
+  expect(body).toContain('<span class="add">+31</span>');
+  expect(body).toContain('<span class="del">−9</span>');
+});
