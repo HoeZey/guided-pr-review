@@ -110,6 +110,22 @@ body {
   line-height: 1.5;
 }
 
+/* Scrolling stops at the end instead of bouncing. Sideways stays free outside the code, where
+   the browser uses it to go back. The Guide explanation is left out: at its end it hands the
+   scroll on to the page. */
+html,
+main,
+nav,
+.repos-panel {
+  overscroll-behavior-y: none;
+}
+
+.file-body,
+.diff,
+.split-pane {
+  overscroll-behavior-x: none;
+}
+
 button,
 input,
 select,
@@ -134,10 +150,6 @@ textarea::placeholder {
   grid-template-rows: auto 1fr;
   grid-template-columns: var(--sidebar) 1fr;
   height: 100%;
-}
-
-#app.rails-ready {
-  transition: grid-template-columns 180ms ease;
 }
 
 #app[data-tab="guide"],
@@ -2310,6 +2322,13 @@ main {
   overflow-anchor: none;
 }
 
+/* The browser skips the code of files that are off screen, so a resize of the file list
+   does not lay out the whole diff. The height keeps the scroll position right. */
+.file:not(.stage) > .file-body {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--code-height);
+}
+
 .chevron {
   width: 20px;
   flex-shrink: 0;
@@ -2823,10 +2842,6 @@ main {
     --guide-pad: 16px;
   }
 
-  #app.rails-ready {
-    transition: none;
-  }
-
   #app[data-tab="diff"],
   #app[data-tab="review"] {
     grid-template-columns: 1fr;
@@ -2948,10 +2963,6 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #app.rails-ready {
-    transition: none;
-  }
-
   .toc-panel {
     transition: none;
   }

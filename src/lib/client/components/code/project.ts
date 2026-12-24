@@ -1,5 +1,6 @@
 import type { FileChange } from "$lib/shared/contracts/guide";
 import {
+  isUnchangedGap,
   pairWordDiff,
   splitRows,
   withUnchangedGaps,
@@ -74,4 +75,13 @@ export function projectHunkLines(
     unified: withUnchangedGaps(lined, hideUnchanged, (line) => line.type === "context"),
     split: withUnchangedGaps(splitRows(lined), hideUnchanged, splitRowUnchanged),
   };
+}
+
+/**
+ * How high the code of a file is, in pixels, before the browser has laid it out. The row heights
+ * are the ones in global.css. Comments are not counted.
+ */
+export function codeHeight(hunks: (UnifiedItem | SplitItem)[][], hiddenRowCount: number): number {
+  const rows = hunks.flat().reduce((sum, item) => sum + (isUnchangedGap(item) ? 24 : 20), 0);
+  return rows + hiddenRowCount * 28;
 }

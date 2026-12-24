@@ -11,7 +11,7 @@
   import UnchangedGap from "./UnchangedGap.svelte";
   import UnifiedRow from "./UnifiedRow.svelte";
   import CommentStack from "./CommentStack.svelte";
-  import { languageFor, lineNumberDigits, projectHunkLines, type FileChapters } from "./project";
+  import { codeHeight, languageFor, lineNumberDigits, projectHunkLines, type FileChapters } from "./project";
   import { resizeSplit, syncSplitCommentSpacers, syncSplitScroll } from "$lib/client/browser/interaction";
 
   let {
@@ -56,6 +56,15 @@
   const lang = $derived(languageFor(file));
   const stats = $derived(fileDiffStats(file));
   const hidden = $derived(hiddenRows(file.hunks || [], elsewhere));
+  const projections = $derived(
+    (file.hunks || []).map((hunk) => projectHunkLines(hunk.lines || [], hideUnchanged)),
+  );
+  const height = $derived(
+    codeHeight(
+      projections.map((projected) => (layout === "split" ? projected.split : projected.unified)),
+      hidden.before.filter(Boolean).length + (hidden.after.length ? 1 : 0),
+    ),
+  );
   const selectedLines = $derived.by(() => {
     const lines = new Set<number>();
     const target = composerSession.target;
@@ -103,12 +112,12 @@
   >
     <CommentStack threads={headerThreads} showComposer={headerComposer} />
   </FileHeader>
-  <div class="file-body" style:--line-digits={lineNumberDigits(file)}>
+  <div class="file-body" style:--line-digits={lineNumberDigits(file)} style:--code-height="{height}px">
     {#if file.stub}
       <div class="stub">Body omitted{file.reason ? ` · ${file.reason}` : ""}.</div>
     {:else}
       {#each file.hunks || [] as hunk, hi (hunk.header ?? hi)}
-        {@const projected = projectHunkLines(hunk.lines || [], hideUnchanged)}
+        {@const projected = projections[hi]}
         {@const gap = hidden.before[hi]}
         {#if gap}<HunkHeader row={gap} links={also?.links} />{/if}
         {#if layout === "split"}

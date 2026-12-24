@@ -267,3 +267,34 @@ for (const tab of ["guide", "diff"] as const) {
     expect(faults).toEqual([]);
   });
 }
+
+test("the file list follows the pointer at once when it is resized", async ({ page }) => {
+  await openTab(page, "diff");
+  const nav = page.locator('nav[aria-label="Files"]');
+  const grip = (await nav.locator(".col-handle").boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, 300);
+  await page.mouse.down();
+  await page.mouse.move(400, 300);
+  // No waiting here: an animation would still be on its way.
+  expect((await nav.boundingBox())!.width).toBe(400);
+  await page.mouse.up();
+});
+
+test("scrolling stops at the end without a bounce, and over code it still moves the page", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 400 });
+  await openTab(page, "diff");
+  await useLayout(page, "split");
+  const main = page.locator("main:not([hidden])");
+  const pane = longHunk(page, ".diff.split").locator(".split-pane.right");
+  await expect(main).toHaveCSS("overscroll-behavior-y", "none");
+  await expect(pane).toHaveCSS("overscroll-behavior-x", "none");
+
+  await pane.scrollIntoViewIfNeeded();
+  const box = (await pane.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(5000, 0);
+  await expect.poll(() => fromEnd(pane)).toBeLessThan(2);
+  const top = await main.evaluate((el) => el.scrollTop);
+  await page.mouse.wheel(0, top > 60 ? -60 : 60);
+  await expect.poll(() => main.evaluate((el) => el.scrollTop)).not.toBe(top);
+});
