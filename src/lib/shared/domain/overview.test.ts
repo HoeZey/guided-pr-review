@@ -4,6 +4,7 @@ import type { CatalogPullRequest, CatalogSnapshot } from "../contracts/catalog.t
 import type { ReviewSummary } from "../contracts/persistence.ts";
 import {
   HOME_PATH,
+  cardAge,
   guideBookHover,
   guidePresentsWalkthrough,
   homeCardAction,
@@ -113,53 +114,13 @@ test("host-backed Home cards expose the pull-request web URL; local cards do not
   );
 });
 
-test("host-backed Home cards strip refs/heads from structured refs", () => {
-  const cards = projectHomeCards([
-    summary({
-      id: "pr-1027",
-      title: "Named PR",
-      pullRequest: {
-        provider: "azure-devops",
-        host: "dev.azure.com",
-        repository: {
-          id: "repo-1",
-          owner: "braidteam/BRAID",
-          name: "braid-connection-designer",
-        },
-        number: 1027,
-        webUrl:
-          "https://dev.azure.com/braidteam/BRAID/_git/braid-connection-designer/pullrequest/1027",
-        targetRef: "Refs/Heads/develop",
-        sourceRef: "refs/heads/feature/foo",
-      },
-    }),
-  ]);
-  assert.equal(cards[0].range, "develop ← feature/foo");
-});
-
-test("host-backed Home cards show target into source", () => {
-  const cards = projectHomeCards([
-    summary({
-      id: "pr-1027",
-      title: "Named PR",
-      range: "abc...def",
-      pullRequest: {
-        provider: "azure-devops",
-        host: "dev.azure.com",
-        repository: {
-          id: "repo-1",
-          owner: "braidteam/BRAID",
-          name: "braid-connection-designer",
-        },
-        number: 1027,
-        webUrl:
-          "https://dev.azure.com/braidteam/BRAID/_git/braid-connection-designer/pullrequest/1027",
-        targetRef: "develop",
-        sourceRef: "feature/foo",
-      },
-    }),
-  ]);
-  assert.equal(cards[0].range, "develop ← feature/foo");
+test("host-backed Home cards carry number and provider, and no branch names", () => {
+  const [card] = projectHomeCards([hostedSummary("pr-1027", 1027, "Named PR")]);
+  assert.equal(card.range, undefined);
+  assert.equal(card.number, 1027);
+  assert.equal(card.provider, "azure-devops");
+  assert.equal(card.author, undefined);
+  assert.equal(card.date, "2026-09-14T00:00:00.000Z");
 });
 
 test("local Home cards parse the three-dot range as target into source", () => {
@@ -326,17 +287,17 @@ test("projectHomeOverview places each live catalog item once by reviewer then au
     [
       {
         id: "review-requests",
-        title: "Review requests",
+        title: "To review",
         titles: ["Needs review", "Mine and assigned"],
       },
       {
         id: "my-published-prs",
-        title: "My published PRs",
+        title: "Your pull requests",
         titles: ["My published"],
       },
       {
         id: "my-draft-prs",
-        title: "My draft PRs",
+        title: "Your drafts",
         titles: ["My draft"],
       },
     ],
@@ -757,7 +718,7 @@ test("archived cards say Merged or Closed and their book never turns yellow", ()
     [
       {
         id: "archived",
-        title: "Archived",
+        title: "Merged and closed",
         collapsed: true,
         cards: [
           {
@@ -987,4 +948,65 @@ test("homeDiffSyncTargets covers reviewer authored rows and reviews missing a di
     targets.map((row) => row.number).sort((a, b) => a - b),
     [1101, 1106, 1301],
   );
+});
+
+test("every group is newest first on the catalog date, else the date the review was added", () => {
+  const github = {
+    id: "repo-gh",
+    owner: "example-org",
+    name: "orchard",
+    webUrl: "https://github.com/example-org/orchard",
+  };
+  const newest = catalogItem({
+    provider: "github",
+    host: "github.com",
+    repository: github,
+    number: 7,
+    title: "Newest",
+    webUrl: "https://github.com/example-org/orchard/pull/7",
+    author: "Grace",
+    // Later than Older as a date, earlier as a string.
+    updatedAt: "2026-09-15T09:00:00-05:00",
+  });
+  const older = catalogItem({ title: "Older", updatedAt: "2026-09-15T10:00:00.000Z" });
+  const overview = projectHomeOverview(
+    [
+      hostedSummary("saved-older", 1101, "Older"),
+      summary({ id: "saved-newest", syncKey: "github:github.com:repo-gh:7" }),
+      summary({ id: "local-old", title: "Old local", addedAt: "2026-09-01T00:00:00.000Z" }),
+      summary({ id: "local-new", title: "New local", addedAt: "2026-09-02T00:00:00.000Z" }),
+    ],
+    [originSnapshot([older]), originSnapshot([newest], {
+      provider: "github",
+      host: "github.com",
+      repository: github,
+    })],
+  );
+  assert.deepEqual(
+    overview.groups.map((group) => group.cards.map((card) => card.title)),
+    [
+      ["Newest", "Older"],
+      ["New local", "Old local"],
+    ],
+  );
+  const [first] = overview.groups[0].cards;
+  assert.deepEqual(
+    [first.provider, first.number, first.author, first.isAuthor, first.date],
+    ["github", 7, "Grace", false, "2026-09-15T09:00:00-05:00"],
+  );
+});
+
+test("cardAge is short on the card and in full for a screen reader", () => {
+  const now = Date.parse("2026-09-30T12:00:00.000Z");
+  const cases: [string, string, string][] = [
+    ["2026-09-30T12:00:30.000Z", "0m", "0 minutes ago"],
+    ["2026-09-30T11:20:00.000Z", "40m", "40 minutes ago"],
+    ["2026-09-30T10:00:00.000Z", "2h", "2 hours ago"],
+    ["2026-09-29T11:00:00.000Z", "1d", "1 day ago"],
+    ["2026-09-09T12:00:00.000Z", "3w", "3 weeks ago"],
+  ];
+  for (const [date, short, full] of cases) {
+    assert.deepEqual(cardAge(date, now), { short, full });
+  }
+  assert.equal(cardAge("", now), undefined);
 });

@@ -15,12 +15,12 @@ afterEach(() => {
 
 test("SSR Home HTML contains projected groups, badges, ranges, and states before JS", () => {
   const { body } = render(AppShell, { props: { data: HOME_FIXTURE } });
-  expect(body).toContain("Review requests");
-  expect(body).toContain("My published PRs");
+  expect(body).toContain("To review");
+  expect(body).toContain("Your pull requests");
   expect(body).not.toContain("Authored by me");
   expect(body).toContain('<details class="home-group" open');
-  expect(body).toContain("Local ranges");
-  expect(body).toContain("Archived");
+  expect(body).toContain("Local changes");
+  expect(body).toContain("Merged and closed");
   expect(body).toContain("Current work");
   expect(body).toContain("Outdated work");
   expect(body).toContain("Archived work");
@@ -28,8 +28,10 @@ test("SSR Home HTML contains projected groups, badges, ranges, and states before
   expect(body).not.toContain("Open from host");
   expect(body).not.toContain("data-queue-open");
   expect(body).toContain("braidteam/BRAID / braid-connection-designer");
-  expect(body).toContain("develop ← feature/review-me");
+  expect(body).not.toContain("feature/review-me");
   expect(body).toContain("main ← feature/one");
+  expect(body).toContain("Open in Azure DevOps");
+  expect(body).toMatch(/\d+ weeks? ago/);
   expect(body).toContain("Last synced 2026-09-14 12:00 UTC");
   const cards = body.slice(body.indexOf('data-home-cards'), body.indexOf("data-home-controls"));
   const ado = body.slice(body.indexOf('data-host="azure-devops"'));

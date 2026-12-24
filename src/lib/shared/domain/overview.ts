@@ -13,7 +13,14 @@ export type ArchivedCardLabel = "Merged" | "Closed";
 export type HomeCard = {
   id: string;
   title: string;
+  /** Local changes only. A pull request card shows its number instead. */
   range: string | undefined;
+  number?: number;
+  author?: string;
+  isAuthor: boolean;
+  /** Orders every group: the catalog date, else the date the review was added. */
+  date: string;
+  provider?: CatalogPullRequest["provider"];
   repository: { owner: string; name: string } | undefined;
   webUrl: string | undefined;
   reviewId: string | undefined;
@@ -112,13 +119,42 @@ export function resolveOverviewView(
   return { kind: "home" };
 }
 
+const AGE_UNITS = [
+  { short: "w", word: "week", minutes: 7 * 24 * 60 },
+  { short: "d", word: "day", minutes: 24 * 60 },
+  { short: "h", word: "hour", minutes: 60 },
+  { short: "m", word: "minute", minutes: 1 },
+];
+
+/** How old a card date is at now: short for the card, in full for a screen reader. */
+export function cardAge(date: string, now: number): { short: string; full: string } | undefined {
+  const then = Date.parse(date);
+  if (Number.isNaN(then)) return undefined;
+  const minutes = Math.max(0, Math.floor((now - then) / 60_000));
+  const unit = AGE_UNITS.find((row) => minutes >= row.minutes) ?? AGE_UNITS[AGE_UNITS.length - 1];
+  const count = Math.floor(minutes / unit.minutes);
+  return {
+    short: `${count}${unit.short}`,
+    full: `${count} ${unit.word}${count === 1 ? "" : "s"} ago`,
+  };
+}
+
+/** Compared as instants: the providers write their offsets and fractions differently. */
+function timeOf(date: string): number {
+  return Date.parse(date) || 0;
+}
+
 export function projectHomeCards(reviews: readonly ReviewSummary[]): HomeCard[] {
   return reviews.map((review) => {
     const hasGuide = !review.unchaptered;
     return {
       id: review.id,
       title: review.title,
-      range: homeRange(review),
+      range: review.pullRequest ? undefined : parseThreeDot(review.range),
+      number: review.pullRequest?.number,
+      isAuthor: false,
+      date: review.addedAt,
+      provider: review.pullRequest?.provider,
       repository: review.pullRequest
         ? {
             owner: review.pullRequest.repository.owner,
@@ -136,12 +172,12 @@ export function projectHomeCards(reviews: readonly ReviewSummary[]): HomeCard[] 
 }
 
 const GROUP_TITLE: Record<HomeGroupId, string> = {
-  "review-requests": "Review requests",
-  "my-published-prs": "My published PRs",
-  "my-draft-prs": "My draft PRs",
-  "other-saved-prs": "Other saved PRs",
-  "local-ranges": "Local ranges",
-  archived: "Archived",
+  "review-requests": "To review",
+  "my-published-prs": "Your pull requests",
+  "my-draft-prs": "Your drafts",
+  "other-saved-prs": "Other saved",
+  "local-ranges": "Local changes",
+  archived: "Merged and closed",
 };
 
 function catalogCard(
@@ -160,7 +196,12 @@ function catalogCard(
   return {
     id: review?.id ?? syncKey,
     title: item.title,
-    range: `${stripHeads(item.targetRef)} ← ${stripHeads(item.sourceRef)}`,
+    range: undefined,
+    number: item.number,
+    author: item.author,
+    isAuthor: item.isAuthor,
+    date: item.updatedAt,
+    provider: item.provider,
     repository: {
       owner: item.repository.owner,
       name: item.repository.name,
@@ -352,6 +393,7 @@ export function projectHomeOverview(
   const groups: HomeGroup[] = [];
   const push = (id: HomeGroupId, cards: HomeCard[], collapsed = false) => {
     if (!cards.length) return;
+    cards.sort((left, right) => timeOf(right.date) - timeOf(left.date));
     groups.push({
       id,
       title: GROUP_TITLE[id],
@@ -359,7 +401,6 @@ export function projectHomeOverview(
       ...(collapsed ? { collapsed: true } : {}),
     });
   };
-  archivedItems.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   const archived = archivedItems.map((item) => catalogCard(item, reviews, { archived: true }));
   push("review-requests", reviewRequests);
   push("my-published-prs", published);
@@ -387,12 +428,6 @@ export function projectHomeOverview(
   return { lastSynced, catalogErrors, groups };
 }
 
-function homeRange(review: ReviewSummary): string | undefined {
-  const pr = review.pullRequest;
-  if (pr) return `${stripHeads(pr.targetRef)} ← ${stripHeads(pr.sourceRef)}`;
-  return parseThreeDot(review.range);
-}
-
 function parseThreeDot(range: string | undefined): string | undefined {
   if (!range) return undefined;
   const idx = range.indexOf("...");
@@ -401,8 +436,4 @@ function parseThreeDot(range: string | undefined): string | undefined {
   const source = range.slice(idx + 3).trim();
   if (!target || !source) return undefined;
   return `${target} ← ${source}`;
-}
-
-function stripHeads(ref: string): string {
-  return ref.replace(/^refs\/heads\//i, "");
 }

@@ -899,7 +899,7 @@ test("Refresh adopts a renamed local range when the ticket key is unique", async
   });
 });
 
-test("Refresh leaves two locals with the same ticket in Local ranges", async () => {
+test("Refresh leaves two locals with the same ticket in Local changes", async () => {
   await withStore(async () => {
     const a = await addReview(
       GuideV1.parse({ ...sample, title: "A", range: "develop...feature/tcd-3343-pin-maps" }),
@@ -926,8 +926,11 @@ test("Refresh leaves two locals with the same ticket in Local ranges", async () 
     assert.equal(listed.reviews.find((row) => row.id === b.id)?.pullRequest, undefined);
     const overview = projectHomeOverview(listed.reviews, listed.catalog);
     assert.deepEqual(
-      overview.groups.find((group) => group.id === "local-ranges")?.cards.map((card) => card.id),
-      [a.id, b.id],
+      overview.groups
+        .find((group) => group.id === "local-ranges")
+        ?.cards.map((card) => card.id)
+        .sort(),
+      [a.id, b.id].sort(),
     );
     assert.equal(
       overview.groups.find((group) => group.id === "review-requests"),

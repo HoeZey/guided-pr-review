@@ -36,6 +36,8 @@
   let openMenu = $state<"github" | "azure-devops" | null>(null);
   let confirmRemove = $state<string | null>(null);
   let sectionOpenState = $state<Record<string, boolean>>({});
+  // Ages are counted from here. The browser rewrites the server's ages when it hydrates.
+  let now = $state(Date.now());
 
   function sectionOpen(group: HomeGroup): boolean {
     if (group.id in sectionOpenState) return sectionOpenState[group.id];
@@ -104,6 +106,11 @@
   );
 
   $effect(() => {
+    void listed;
+    now = Date.now();
+  });
+
+  $effect(() => {
     syncHomeWatch(listed.actions);
     return () => stopHomeWatch();
   });
@@ -128,6 +135,7 @@
     void refreshCatalog("focus");
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
+      now = Date.now();
       void refreshCatalog("focus");
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -160,10 +168,18 @@
             open={sectionOpen(group)}
             ontoggle={(event) => onSectionToggle(group.id, event)}
           >
-            <summary><h2>{group.title}</h2></summary>
+            <summary>
+              <h2>{group.title}</h2>
+              <span class="home-group-count">{group.cards.length}</span>
+            </summary>
             <div class="home-grid">
               {#each group.cards as card (card.id)}
-                <HomeCard {card} actions={listed.actions} agentConnected={listed.agentConnected} />
+                <HomeCard
+                  {card}
+                  {now}
+                  actions={listed.actions}
+                  agentConnected={listed.agentConnected}
+                />
               {/each}
             </div>
           </details>

@@ -5,21 +5,29 @@
   import { pullRequestSyncKey } from "$lib/shared/contracts/provenance";
   import type { HomeCard } from "$lib/shared/domain/overview";
   import {
+    cardAge,
     guideBookHover,
     homeCardAction,
     reviewPath,
   } from "$lib/shared/domain/overview";
   import { homeUi, queueHomeAction } from "$lib/client/state/home.svelte";
+  import ProviderIcon from "../ProviderIcon.svelte";
 
   let {
     card,
     actions: _actions,
     agentConnected,
+    now,
   }: {
     card: HomeCard;
     actions: readonly StoredAction[];
     agentConnected: boolean;
+    now: number;
   } = $props();
+
+  const age = $derived(cardAge(card.date, now));
+  const author = $derived(card.isAuthor ? undefined : card.author);
+  const hostLabel = $derived(card.provider === "github" ? "Open in GitHub" : "Open in Azure DevOps");
 
   const diffOp = $derived(
     card.openTarget ? homeUi.diffOps[pullRequestSyncKey(card.openTarget)] : undefined,
@@ -41,12 +49,14 @@
 
 {#snippet body()}
   <span class="home-card-title">{card.title}</span>
-  {#if card.repository}
-    <span class="repo-badge">{card.repository.owner} / {card.repository.name}</span>
-  {/if}
-  {#if card.range}
-    <span class="home-card-range">{card.range}</span>
-  {/if}
+  <span class="home-card-meta">
+    {#if card.repository}
+      <span class="repo-badge">{card.repository.owner} / {card.repository.name}</span>
+      #{card.number}{:else if card.range}<span class="home-card-range">{card.range}</span
+      >{/if}{#if author}{", "}{author}{/if}{#if age}{#if card.repository || card.range}{", "}{/if}<span
+        aria-hidden="true">{age.short}</span
+      ><span class="sr-only">{age.full}</span>{/if}
+  </span>
 {/snippet}
 
 <div class="home-card" class:is-pending={pending}>
@@ -92,19 +102,14 @@
     </span>
     {#if card.webUrl}
       <a
-        class="icon-btn ado-link"
+        class="icon-btn host-link"
         href={card.webUrl}
         target="_blank"
         rel="noreferrer"
-        aria-label="Open in Azure DevOps"
-        title="Open in Azure DevOps"
+        aria-label={hostLabel}
+        title={hostLabel}
       >
-        <svg class="ado-mark" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path
-            fill="#0078D4"
-            d="M0 8.877L2.247 5.91l8.405-3.416V.022l7.37 5.393L2.966 8.338v8.225L0 15.707zm24-4.45v14.651l-5.753 4.9-9.303-3.057v3.056l-5.978-7.416 15.057 1.798V5.415z"
-          />
-        </svg>
+        <ProviderIcon github={card.provider === "github"} />
       </a>
     {/if}
   </div>

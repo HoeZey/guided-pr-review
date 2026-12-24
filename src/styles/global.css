@@ -191,6 +191,10 @@ textarea::placeholder {
   grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
   gap: 24px;
   align-items: start;
+  /* 960px of page, plus the side padding of .main-inner. */
+  width: 100%;
+  max-width: calc(960px + 2 * 48px);
+  margin: 0 auto;
 }
 
 .home-column-controls {
@@ -448,7 +452,6 @@ textarea::placeholder {
 .home-grid {
   display: grid;
   gap: 10px;
-  max-width: 720px;
 }
 
 .home-card {
@@ -485,7 +488,8 @@ textarea::placeholder {
 }
 
 .home-card-title {
-  font-size: 13px;
+  font-size: 17px;
+  line-height: 1.35;
   font-weight: 600;
 }
 
@@ -494,16 +498,28 @@ textarea::placeholder {
   color: var(--muted);
 }
 
-.repo-badge {
-  font-size: 11px;
+.home-card-meta {
+  font-size: 14px;
   color: var(--muted);
+}
+
+.repo-badge,
+.home-card-range {
   font-family: var(--mono);
 }
 
-.home-card-range {
-  font-size: 11px;
+.home-group-count {
+  font-size: 12px;
   color: var(--muted);
-  font-family: var(--mono);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .home-card-aside {
@@ -860,7 +876,6 @@ header h1 {
   pointer-events: none;
 }
 
-.ado-link,
 .host-link {
   color: inherit;
   align-self: center;

@@ -8,6 +8,8 @@ import {
 } from "$lib/shared/home-fakes";
 import { reviewPath } from "$lib/shared/domain/overview";
 import { CATALOG_REFRESH_STALE_MS } from "$lib/shared/domain/catalog";
+import type { CatalogPullRequest, CatalogSnapshot } from "$lib/shared/contracts/catalog";
+import type { HomePageData } from "$lib/shared/page-data";
 import { resetHomeUi, homeUi, addRepository } from "$lib/client/state/home.svelte";
 import { HOME_GROUPS_KEY } from "$lib/client/browser/preferences";
 import { resetReviewSession } from "$lib/client/state/review.svelte";
@@ -109,14 +111,14 @@ test("Home restores a collapsed section and keeps the next choice", async () => 
   vi.stubGlobal("fetch", homeFetch());
   const root = renderHome();
   await tick();
-  expect(homeSection(root, "Archived").open).toBe(true);
-  expect(homeSection(root, "My published PRs").open).toBe(false);
+  expect(homeSection(root, "Merged and closed").open).toBe(true);
+  expect(homeSection(root, "Your pull requests").open).toBe(false);
 
-  const published = homeSection(root, "My published PRs");
+  const published = homeSection(root, "Your pull requests");
   published.open = true;
   published.dispatchEvent(new Event("toggle"));
   await tick();
-  expect(homeSection(root, "My published PRs").open).toBe(true);
+  expect(homeSection(root, "Your pull requests").open).toBe(true);
   expect(JSON.parse(localStorage.getItem(HOME_GROUPS_KEY) ?? "{}")).toMatchObject({
     archived: true,
     "my-published-prs": true,
@@ -127,8 +129,8 @@ test("Home restores a collapsed section and keeps the next choice", async () => 
   root.remove();
   const again = renderHome();
   await tick();
-  expect(homeSection(again, "My published PRs").open).toBe(true);
-  expect(homeSection(again, "Archived").open).toBe(true);
+  expect(homeSection(again, "Your pull requests").open).toBe(true);
+  expect(homeSection(again, "Merged and closed").open).toBe(true);
 });
 
 test("hydration renders projected Home from page data without refetching list or catalog", async () => {
@@ -136,7 +138,7 @@ test("hydration renders projected Home from page data without refetching list or
   vi.stubGlobal("fetch", fetchSpy);
   const root = renderHome();
   await tick();
-  expect(root.querySelector(".home-group h2")?.textContent).toBe("Review requests");
+  expect(root.querySelector(".home-group h2")?.textContent).toBe("To review");
   expect(root.querySelector(`[data-open-review="saved-current"]`)?.getAttribute("href")).toBe(
     reviewPath("saved-current"),
   );
@@ -198,7 +200,7 @@ test("hydration renders projected Home from page data without refetching list or
   expect(root.querySelector("[data-add-repository-input]")).toBeNull();
   expect(root.textContent).not.toContain("Repository URL");
   expect(root.querySelector("[data-home-cards] .home-group")).toBeTruthy();
-  expect(root.querySelector(".home-group.is-archived summary h2")?.textContent).toBe("Archived");
+  expect(root.querySelector(".home-group.is-archived summary h2")?.textContent).toBe("Merged and closed");
   expect(
     homeFetchUrls(fetchSpy).every(
       (url) =>
@@ -324,7 +326,7 @@ test("host actions keep stale Home visible while the API request is in flight", 
   homeUi.lastCatalogRefreshAt = null;
   (root.querySelector("[data-queue-refresh]") as HTMLButtonElement).click();
   await tick();
-  expect(root.querySelector(".home-group h2")?.textContent).toBe("Review requests");
+  expect(root.querySelector(".home-group h2")?.textContent).toBe("To review");
   expect(root.querySelector(".home-card-title")?.textContent).toBe("Current work");
   expect(root.querySelector("[data-queue-refresh]")?.classList.contains("is-spinning")).toBe(true);
   expect(root.querySelector("[data-queue-refresh]")?.getAttribute("aria-busy")).toBe("true");
@@ -771,3 +773,128 @@ test("manual refresh coalesced with focus still persists diffs", async () => {
   ).toEqual([{ reason: "focus" }]);
 });
 
+
+const NOW = "2026-09-20T12:00:00.000Z";
+
+function twoRepositories(): HomePageData {
+  function snapshot(
+    provider: "github" | "azure-devops",
+    name: string,
+    rows: Partial<CatalogPullRequest>[],
+  ): CatalogSnapshot {
+    const host = provider === "github" ? "github.com" : "dev.azure.com";
+    const repository = {
+      id: name,
+      owner: "example-org",
+      name,
+      webUrl: `https://${host}/example-org/${name}`,
+    };
+    return {
+      provider,
+      host,
+      repository,
+      pullRequests: rows.map((row) => ({
+        provider,
+        host,
+        repository,
+        number: 1,
+        title: "Untitled",
+        webUrl: `${repository.webUrl}/pull/${row.number}`,
+        sourceRef: "refs/heads/feature/hidden-branch",
+        targetRef: "refs/heads/main",
+        sourceCommit: SHA_C,
+        targetCommit: SHA_C,
+        isDraft: false,
+        status: "active",
+        author: "Grace",
+        isReviewer: true,
+        isAuthor: false,
+        updatedAt: NOW,
+        ...row,
+      })),
+    };
+  }
+  // The newest request is in the repository that was added last.
+  const catalog = [
+    snapshot("azure-devops", "ledger", [
+      { number: 812, title: "Older request", updatedAt: "2026-09-19T12:00:00.000Z" },
+      { number: 813, title: "My change", isReviewer: false, isAuthor: true, author: "Me Myself" },
+    ]),
+    snapshot("github", "orchard", [
+      { number: 7, title: "Newest request", updatedAt: "2026-09-20T10:00:00.000Z" },
+    ]),
+  ];
+  return {
+    ...HOME_FIXTURE,
+    catalog,
+    reviews: catalog.flatMap((row) =>
+      row.pullRequests.map((item) => ({
+        id: `saved-${item.number}`,
+        title: item.title,
+        addedAt: NOW,
+        base: SHA_C,
+        head: SHA_C,
+        syncKey: `${item.provider}:${item.host}:${item.repository.id}:${item.number}`,
+      })),
+    ),
+  };
+}
+
+test("Home cards: newest first across repositories, one line of facts, the provider's own link", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(NOW));
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  mounted = mount(AppShell, { target: host, props: { data: twoRepositories() } });
+  await tick();
+
+  const toReview = homeSection(host, "To review");
+  const cards = [...toReview.querySelectorAll(".home-card")];
+  expect(cards.map((card) => card.querySelector(".home-card-title")?.textContent)).toEqual([
+    "Newest request",
+    "Older request",
+  ]);
+  expect(toReview.querySelector("summary .home-group-count")?.textContent).toBe("2");
+
+  const facts = cards[0].querySelector(".home-card-meta")!;
+  expect(facts.textContent).toBe("example-org / orchard #7, Grace, 2h2 hours ago");
+  expect(facts.querySelector('[aria-hidden="true"]')?.textContent).toBe("2h");
+  expect(facts.querySelector(".sr-only")?.textContent).toBe("2 hours ago");
+  expect(cards[0].textContent).not.toContain("hidden-branch");
+
+  const links = cards.map((card) => card.querySelector("a.host-link")!);
+  expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+    "Open in GitHub",
+    "Open in Azure DevOps",
+  ]);
+  expect(links.map((link) => link.querySelector("svg")?.getAttribute("class"))).toEqual([
+    "gh-mark",
+    "ado-mark",
+  ]);
+
+  const own = homeSection(host, "Your pull requests");
+  expect(own.querySelector(".home-card-meta")?.textContent).toBe(
+    "example-org / ledger #813, 0m0 minutes ago",
+  );
+});
+
+test("a card shows Opening, Updating and the error message of its pull request", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  const root = renderHome();
+  await tick();
+  const status = () =>
+    root.querySelector('[data-open-review="saved-current"]')!.parentElement!.querySelector(
+      ".home-card-status",
+    )?.textContent;
+  const key = "azure-devops:dev.azure.com:repo-1:1101";
+  for (const [op, shown] of [
+    [{ kind: "open" }, "Opening"],
+    [{ kind: "update-diff" }, "Updating"],
+    [{ kind: "open", error: "Sign in first" }, "Sign in first"],
+  ] as const) {
+    homeUi.diffOps = { [key]: op };
+    await tick();
+    expect(status()?.trim()).toBe(shown);
+  }
+});
