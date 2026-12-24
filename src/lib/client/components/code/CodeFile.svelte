@@ -11,8 +11,8 @@
   import UnchangedGap from "./UnchangedGap.svelte";
   import UnifiedRow from "./UnifiedRow.svelte";
   import CommentStack from "./CommentStack.svelte";
-  import { fileDiffStats, languageFor, projectHunkLines } from "./project";
-  import { resizeSplit, syncSplitCommentSpacers } from "$lib/client/browser/interaction";
+  import { fileDiffStats, languageFor, lineNumberDigits, projectHunkLines } from "./project";
+  import { resizeSplit, syncSplitCommentSpacers, syncSplitScroll } from "$lib/client/browser/interaction";
 
   let {
     file,
@@ -96,7 +96,7 @@
   >
     <CommentStack threads={headerThreads} showComposer={headerComposer} />
   </FileHeader>
-  <div class="file-body">
+  <div class="file-body" style:--line-digits={lineNumberDigits(file)}>
     {#if file.stub}
       <div class="stub">Body omitted{file.reason ? ` · ${file.reason}` : ""}.</div>
     {:else}
@@ -104,7 +104,11 @@
         {@const projected = projectHunkLines(hunk.lines || [], hideUnchanged)}
         <HunkHeader header={hunk.header} />
         {#if layout === "split"}
-          <div class="diff split" use:syncSplitCommentSpacers={afterThreads}>
+          <div
+            class="diff split"
+            use:syncSplitCommentSpacers={afterThreads}
+            use:syncSplitScroll={projected.split}
+          >
             <div class="split-pane left">
               {#each projected.split as item, i (`l${i}`)}
                 {@const own = afterThreads(hi, i, "left")}

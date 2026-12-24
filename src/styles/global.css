@@ -2078,7 +2078,8 @@ main {
 
 .diff {
   display: grid;
-  grid-template-columns: minmax(100%, max-content);
+  /* Rows are as wide as the longest line, so their background has no gap. */
+  grid-template-columns: minmax(max-content, 1fr);
   min-width: 0;
   margin: 0;
   overflow-x: auto;
@@ -2089,9 +2090,12 @@ main {
 }
 
 .line {
+  /* Fits the longest line number of the file, with 8px on both sides. */
+  --gutter: max(40px, var(--line-digits) * 1ch + 16px);
   display: grid;
-  grid-template-columns: 40px 40px 18px minmax(min-content, 1fr);
+  grid-template-columns: var(--gutter) var(--gutter) 18px minmax(min-content, 1fr);
   min-height: 20px;
+  background: var(--bg-code);
 }
 
 .line span {
@@ -2109,6 +2113,24 @@ main {
 .mark {
   text-align: center;
   user-select: none;
+}
+
+/* The numbers and the mark stay put while the code scrolls under them, so they
+   paint the row's own colour. */
+.line > .gutter,
+.line > .mark {
+  position: sticky;
+  left: 0;
+  background: inherit;
+}
+
+.line > .gutter + .mark {
+  left: calc(2 * var(--gutter));
+}
+
+.line > .gutter + .gutter,
+.line.split-cell > .mark {
+  left: var(--gutter);
 }
 
 .code {
@@ -2141,14 +2163,15 @@ main {
 
 .split-pane {
   display: grid;
-  grid-template-columns: minmax(100%, max-content);
+  /* syncSplitScroll sets this so both sides can scroll equally far. */
+  grid-template-columns: var(--code-width, minmax(max-content, 1fr));
   overflow-x: auto;
   min-width: 0;
   container-type: inline-size;
 }
 
 .line.split-cell {
-  grid-template-columns: 40px 18px minmax(min-content, 1fr);
+  grid-template-columns: var(--gutter) 18px minmax(min-content, 1fr);
   overflow: visible;
 }
 
@@ -2165,6 +2188,8 @@ main {
   background: var(--border);
   cursor: col-resize;
   position: relative;
+  /* Its grab area reaches over the sticky numbers on both sides. */
+  z-index: 1;
 }
 
 .split-handle::after {
@@ -2245,7 +2270,7 @@ main {
   background: var(--accent-dim);
 }
 
-.line.comment-selected {
+.line.comment-selected > .gutter:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 

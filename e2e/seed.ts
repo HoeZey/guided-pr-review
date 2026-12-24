@@ -94,6 +94,13 @@ const rounding = file("src/checkout/totals/rounding.ts", "typescript", [
     ["context", "  return value - floor === 0.5 && floor % 2 === 0 ? floor : Math.round(value);"],
     ["context", "}"],
   ]),
+  // Line numbers that grow from five to six digits.
+  hunk(99_998, "function roundAll", [
+    ["context", "function roundAll(amounts: number[]): number[] {"],
+    ["removed", "  return amounts.map(Math.round);"],
+    ["added", "  return amounts.map(roundToCents);"],
+    ["context", "}"],
+  ]),
 ]);
 
 const invoice = file("src/checkout/invoice.py", "python", [
@@ -102,6 +109,14 @@ const invoice = file("src/checkout/invoice.py", "python", [
     ["removed", '        return sum(line.amount for line in self.lines)  # "raw"'],
     ["added", "        return round_to_cents(sum(line.amount for line in self.lines))"],
     ["context", "        # Tax is applied later."],
+  ]),
+  // Line numbers that grow from four to five digits.
+  hunk(9_998, "def print_totals", [
+    ["context", "def print_totals(invoices):"],
+    ["removed", "    print(sum(invoice.total() for invoice in invoices))"],
+    ["added", "    for invoice in invoices:"],
+    ["added", "        print(invoice.total())"],
+    ["context", "    print(len(invoices))"],
   ]),
 ]);
 

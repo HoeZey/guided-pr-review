@@ -176,6 +176,66 @@ export function syncSplitCommentSpacers(split: HTMLElement, _sync?: unknown) {
   };
 }
 
+/**
+ * Scrolls the two panes of a split hunk as one. Both get the same scroll range,
+ * so the side with short lines follows the other one to its end.
+ */
+export function syncSplitScroll(split: HTMLElement, _rows?: unknown) {
+  const panes = [...split.querySelectorAll<HTMLElement>(":scope > .split-pane")];
+  // Where each pane was last seen or put. A scroll event that finds it there is not the reader's.
+  const known = new WeakMap<HTMLElement, number>();
+  let frame = 0;
+
+  const place = (pane: HTMLElement, left: number) => {
+    pane.scrollLeft = left;
+    known.set(pane, pane.scrollLeft);
+  };
+
+  const onScroll = (event: Event) => {
+    const source = event.currentTarget as HTMLElement;
+    const left = source.scrollLeft;
+    if (left === known.get(source)) return;
+    known.set(source, left);
+    for (const pane of panes) if (pane !== source) place(pane, left);
+  };
+
+  const fit = () => {
+    frame = 0;
+    // A hidden hunk measures 0. It keeps its range, and is fitted when it is shown again.
+    if (!split.clientWidth) return;
+    const at = Math.max(...panes.map((pane) => pane.scrollLeft));
+    split.style.removeProperty("--code-width");
+    const overflow = Math.max(...panes.map((pane) => pane.scrollWidth - pane.clientWidth));
+    // Relative to the pane, so a resize never shortens the range and the browser
+    // has no reason to move a pane on its own.
+    if (overflow > 0) split.style.setProperty("--code-width", `calc(100% + ${overflow}px)`);
+    panes.forEach((pane) => place(pane, at));
+  };
+  const refit = () => {
+    frame ||= requestAnimationFrame(fit);
+  };
+
+  panes.forEach((pane) => pane.addEventListener("scroll", onScroll, { passive: true }));
+  // Resizing the split, the window or a hidden tab all change a pane's size.
+  const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(refit);
+  panes.forEach((pane) => resize?.observe(pane));
+  // A late code font changes how wide the lines are.
+  document.fonts?.addEventListener("loadingdone", refit);
+  refit();
+
+  return {
+    update(_rows?: unknown) {
+      refit();
+    },
+    destroy() {
+      cancelAnimationFrame(frame);
+      resize?.disconnect();
+      document.fonts?.removeEventListener("loadingdone", refit);
+      panes.forEach((pane) => pane.removeEventListener("scroll", onScroll));
+    },
+  };
+}
+
 export function spyCurrent(
   node: HTMLElement,
   params: { active: boolean; selector: string; onHit: (el: HTMLElement) => void },

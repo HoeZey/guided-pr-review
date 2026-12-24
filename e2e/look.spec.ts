@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SEED_REVIEWS } from "./seed.ts";
+import { openTab } from "./open-tab.ts";
 
 const THEMES = ["dark", "light"] as const;
 const MOCKUP = {
@@ -29,19 +29,6 @@ async function openHome(page: Page) {
   // Both stubs exit with 1, so both providers show as signed out.
   await expect(page.locator('p[data-connection="github"]')).toContainText("gh auth login");
   await expect(page.locator('p[data-connection="azure-devops"]')).toContainText("az login");
-}
-
-async function openTab(
-  page: Page,
-  tab: "guide" | "diff",
-  review: keyof typeof SEED_REVIEWS = "guide",
-) {
-  await page.goto(`/reviews/${SEED_REVIEWS[review]}`);
-  await expect(page.locator("#app")).toHaveClass(/rails-ready/);
-  await page.locator(`[role="tab"][data-tab="${tab}"]`).click();
-  await expect(page.locator("#app")).toHaveAttribute("data-tab", tab);
-  const drawn = review === "noGuide" && tab === "guide" ? ".outcome-empty" : ".code span[style]";
-  await expect(page.locator(`main:not([hidden]) ${drawn}`).first()).toBeVisible();
 }
 
 /** Text under 4.5 to 1 and icons under 3 to 1, against the surfaces actually painted behind them. */

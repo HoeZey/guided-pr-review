@@ -61,6 +61,17 @@ export function fileDiffStats(file: FileChange): { additions: number; deletions:
   return totals;
 }
 
+/** Digits in the longest line number of a file, so all its rows get the same gutter. */
+export function lineNumberDigits(file: Pick<FileChange, "hunks">): number {
+  let last = 0;
+  for (const hunk of file.hunks || []) {
+    for (const line of hunk.lines || []) {
+      last = Math.max(last, line.oldLine ?? 0, line.newLine ?? 0);
+    }
+  }
+  return String(last).length;
+}
+
 export function pathParts(path: string): { name: string; dir: string } {
   const i = path.lastIndexOf("/");
   return i < 0 ? { name: path, dir: "" } : { name: path.slice(i + 1), dir: path.slice(0, i) };
