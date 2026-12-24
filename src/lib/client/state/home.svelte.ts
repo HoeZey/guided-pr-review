@@ -58,6 +58,7 @@ function publishRepositoryError(): void {
 
 export const homeUi = $state({
   pasteOpen: false,
+  repositoriesOpen: false,
   pasteError: null as string | null,
   pendingActionId: null as string | null,
   listed: null as HomeListed | null,
@@ -81,6 +82,7 @@ export function setHomeNavigate(fn: Navigate): void {
 
 export function resetHomeUi(): void {
   homeUi.pasteOpen = false;
+  homeUi.repositoriesOpen = false;
   homeUi.pasteError = null;
   homeUi.pendingActionId = null;
   homeUi.listed = null;
@@ -109,6 +111,7 @@ export function resetHomeUi(): void {
 
 export function leaveHome(): void {
   homeUi.pasteOpen = false;
+  homeUi.repositoriesOpen = false;
   homeUi.pasteError = null;
   homeUi.pendingActionId = null;
   homeUi.listed = null;

@@ -33,6 +33,7 @@ async function openHome(page: Page) {
   // Both stubs exit with 1, so both providers show as signed out.
   await expect(page.locator('p[data-connection="github"]')).toContainText("gh auth login");
   await expect(page.locator('p[data-connection="azure-devops"]')).toContainText("az login");
+  await expect(page.locator("[data-signed-out]")).toHaveCount(2);
 }
 
 /** Text under 4.5 to 1 and icons under 3 to 1, against the surfaces actually painted behind them. */
@@ -255,13 +256,17 @@ for (const theme of THEMES) {
     });
     await openHome(page);
     await expect(page.locator("[data-refresh-dot]")).toBeVisible();
-    await expectReadableUnderPointer(page, ".header-actions .icon-btn");
+    await expectReadableUnderPointer(page, ".header-actions button");
+    await expectReadableUnderPointer(page, ".signin-notice button");
 
     await page.locator(".is-archived summary").click();
     await expect(page.locator(".is-archived .home-card").first()).toBeVisible();
     await expectReadableUnderPointer(page, ".is-archived .home-card");
     await expectReadableUnderPointer(page, ".home-card .icon-btn");
 
+    await page.locator("[data-open-repositories]").click();
+    expect(await lowContrast(page), "repositories panel").toEqual([]);
+    await expectReadableUnderPointer(page, ".repos-panel header button");
     await page.locator('[data-open-repo-menu="github"]').click();
     await expectReadableUnderPointer(page, ".repo-menu button");
     await page.locator('[data-open-repo-menu="azure-devops"]').click();

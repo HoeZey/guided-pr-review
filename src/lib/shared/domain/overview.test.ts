@@ -12,6 +12,7 @@ import {
   homeDiffSyncTargets,
   projectHomeCards,
   projectHomeOverview,
+  repositoryCatalogError,
   resolveOverviewView,
   reviewLandingTab,
   reviewOutdatedWarning,
@@ -444,6 +445,8 @@ test("a failed catalog snapshot reports an isolated error and keeps saved review
   assert.deepEqual(overview.catalogErrors, [
     {
       provider: "azure-devops",
+      host: "dev.azure.com",
+      id: "repo-1",
       owner: "braidteam/BRAID",
       name: "braid-connection-designer",
       message: "Azure DevOps returned 401",
@@ -459,6 +462,22 @@ test("a failed catalog snapshot reports an isolated error and keeps saved review
       { id: "local-ranges", titles: ["Local"] },
     ],
   );
+});
+
+test("a failed sync belongs to the repository with its host and id, not to a namesake", () => {
+  const { provider, host, repository } = originSnapshot([]);
+  const failed = { ...repository, provider, host };
+  const errors = projectHomeOverview(
+    [],
+    [originSnapshot([], { error: "Azure DevOps returned 401" })],
+  ).catalogErrors;
+  assert.equal(repositoryCatalogError(errors, failed)?.message, "Azure DevOps returned 401");
+  for (const namesake of [
+    { ...failed, host: "braidteam.visualstudio.com" },
+    { ...failed, id: "repo-recreated" },
+  ]) {
+    assert.equal(repositoryCatalogError(errors, namesake), undefined);
+  }
 });
 
 test("an empty catalog keeps saved guides visible", () => {

@@ -898,3 +898,338 @@ test("a card shows Opening, Updating and the error message of its pull request",
     expect(status()?.trim()).toBe(shown);
   }
 });
+
+// jsdom has the dialog element without its methods.
+function stubDialog(): void {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+}
+
+const orchard = {
+  provider: "github" as const,
+  host: "github.com",
+  id: "gh-orchard",
+  owner: "example-org",
+  name: "orchard",
+  webUrl: "https://github.com/example-org/orchard",
+  origin: false,
+};
+
+async function openPanel(root: HTMLElement): Promise<HTMLDialogElement> {
+  stubDialog();
+  (root.querySelector("[data-open-repositories]") as HTMLButtonElement).click();
+  await tick();
+  return root.querySelector("dialog")!;
+}
+
+function press(target: Element): void {
+  target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+}
+
+test("the Repositories button opens the panel, which the close button and a click outside close", async () => {
+  vi.stubGlobal("fetch", homeFetch());
+  const root = renderHome();
+  await tick();
+  const button = root.querySelector("[data-open-repositories]") as HTMLButtonElement;
+  expect(button.textContent?.trim()).toBe("Repositories");
+  expect(root.querySelector("dialog")!.open).toBe(false);
+  expect(root.querySelector("dialog [data-home-controls]")).toBeTruthy();
+
+  const dialog = await openPanel(root);
+  const close = dialog.querySelector("[data-close-repositories]") as HTMLButtonElement;
+  expect(dialog.open).toBe(true);
+  expect(document.activeElement).toBe(close);
+  close.click();
+  await tick();
+  expect(dialog.open).toBe(false);
+  expect(document.activeElement).toBe(button);
+
+  await openPanel(root);
+  // A drag that starts inside and ends on the backdrop keeps the panel.
+  press(dialog.querySelector("[data-ado-project]")!);
+  dialog.click();
+  await tick();
+  expect(dialog.open).toBe(true);
+  press(dialog);
+  dialog.click();
+  await tick();
+  expect(dialog.open).toBe(false);
+  expect(document.activeElement).toBe(button);
+});
+
+test("in the panel, a press elsewhere closes the add menu and the remove question", async () => {
+  vi.stubGlobal(
+    "fetch",
+    homeFetch((url) =>
+      url === "/api/repositories"
+        ? { ok: true, statusText: "OK", json: async () => ({ repositories: [orchard] }) }
+        : undefined,
+    ),
+  );
+  const root = renderHome();
+  await vi.waitFor(() => {
+    expect(root.querySelector('[data-remove-repository="gh-orchard"]')).toBeTruthy();
+  });
+  const dialog = await openPanel(root);
+  const toggle = dialog.querySelector('[data-open-repo-menu="github"]') as HTMLButtonElement;
+  const remove = dialog.querySelector('[data-remove-repository="gh-orchard"]') as HTMLButtonElement;
+
+  toggle.click();
+  await tick();
+  press(dialog.querySelector("[data-repository-search]")!);
+  await tick();
+  expect(dialog.querySelector("[data-repository-search]")).toBeTruthy();
+  press(dialog.querySelector("header")!);
+  await tick();
+  expect(dialog.querySelector("[data-repository-search]")).toBeNull();
+
+  remove.click();
+  await tick();
+  press(dialog.querySelector('[data-confirm-remove="gh-orchard"]')!);
+  await tick();
+  expect(dialog.querySelector('[data-confirm-remove="gh-orchard"]')).toBeTruthy();
+  press(dialog);
+  await tick();
+  expect(dialog.querySelector('[data-confirm-remove="gh-orchard"]')).toBeNull();
+
+  // Closing the panel drops both.
+  toggle.click();
+  remove.click();
+  await tick();
+  (dialog.querySelector("[data-close-repositories]") as HTMLButtonElement).click();
+  await tick();
+  expect(dialog.querySelector("[data-repository-search]")).toBeNull();
+  expect(dialog.querySelector('[data-confirm-remove="gh-orchard"]')).toBeNull();
+});
+
+test("Home names a signed-out provider that has a repository, until Try again works", async () => {
+  let signedIn = false;
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("blocked")).mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  vi.stubGlobal(
+    "fetch",
+    homeFetch((url, init) => {
+      if (url === "/api/repositories") {
+        return { ok: true, statusText: "OK", json: async () => ({ repositories: [orchard] }) };
+      }
+      if (url !== "/api/connections") return undefined;
+      if (init?.method === "POST") signedIn = true;
+      return {
+        ok: true,
+        statusText: "OK",
+        json: async () => ({
+          connections: [
+            signedIn
+              ? { provider: "github", host: "github.com", status: "connected", login: "octocat" }
+              : { provider: "github", host: "github.com", status: "login-required", recovery: "gh auth login" },
+            // Signed out, with no repository.
+            { provider: "azure-devops", host: "dev.azure.com", status: "login-required", recovery: "az login" },
+          ],
+        }),
+      };
+    }),
+  );
+  const root = renderHome();
+  const notice = () => root.querySelector('[data-signed-out="github"]');
+  await vi.waitFor(() => {
+    expect(notice()).toBeTruthy();
+  });
+  expect(root.querySelector("dialog")!.open).toBe(false);
+  expect(notice()!.closest("dialog")).toBeNull();
+  expect(notice()!.textContent).toContain("GitHub is signed out: run gh auth login.");
+  expect(root.querySelector('[data-signed-out="azure-devops"]')).toBeNull();
+  expect(root.querySelector('dialog [data-connection="azure-devops"]')!.textContent).toContain("az login");
+
+  const copy = notice()!.querySelector("[data-copy-command]") as HTMLButtonElement;
+  expect(copy.getAttribute("aria-label")).toBe("Copy the command");
+  copy.click();
+  await vi.waitFor(() => {
+    expect(notice()!.querySelector('[role="status"]')!.textContent).toBe("Could not copy");
+  });
+  copy.click();
+  await vi.waitFor(() => {
+    expect(notice()!.querySelector('[role="status"]')!.textContent).toBe("Copied");
+  });
+  expect(writeText).toHaveBeenLastCalledWith("gh auth login");
+
+  (notice()!.querySelector("[data-try-again]") as HTMLButtonElement).click();
+  await vi.waitFor(() => {
+    expect(notice()).toBeNull();
+  });
+});
+
+test("the notice says signed out only for a sign-in that is missing or expired", async () => {
+  const signedOut = "Azure DevOps is signed out: run az login.";
+  const failed = "The Azure DevOps sign-in did not work. Try again, or run az login.";
+  const ledger = { ...orchard, provider: "azure-devops" as const, host: "dev.azure.com" };
+  let status = "";
+  vi.stubGlobal(
+    "fetch",
+    homeFetch((url) => {
+      const account = { provider: "azure-devops", host: "dev.azure.com", status, recovery: "az login" };
+      const body =
+        url === "/api/repositories"
+          ? { repositories: [ledger] }
+          : url === "/api/connections"
+            ? { connections: [account] }
+            : undefined;
+      return body && { ok: true, statusText: "OK", json: async () => body };
+    }),
+  );
+  for (const [next, sentence] of [
+    ["login-required", signedOut],
+    ["expired", signedOut],
+    ["command-missing", failed],
+    ["denied-scope", failed],
+    ["timeout", failed],
+    ["malformed", failed],
+  ]) {
+    status = next;
+    const root = renderHome();
+    await vi.waitFor(() => {
+      expect(root.querySelector("[data-signed-out] p"), next).toBeTruthy();
+    });
+    const notice = root.querySelector("[data-signed-out]")!;
+    expect(notice.querySelector("p")!.textContent?.replace(/\s+/g, " ").trim(), next).toBe(sentence);
+    expect(notice.querySelector("code")!.textContent).toBe("az login");
+    expect(notice.querySelector("[data-copy-command]")).toBeTruthy();
+    expect(notice.querySelector("[data-try-again]")).toBeTruthy();
+    unmount(mounted!);
+    mounted = null;
+    root.remove();
+  }
+});
+
+test("the Repositories button is marked while a configured repository failed to sync", async () => {
+  // The catalog keeps the failed snapshot of other-repo after the repository is removed.
+  const failed = {
+    provider: "azure-devops" as const,
+    host: "dev.azure.com",
+    id: "repo-2",
+    owner: "braidteam/BRAID",
+    name: "other-repo",
+    webUrl: "https://dev.azure.com/braidteam/BRAID/_git/other-repo",
+    origin: false,
+  };
+  // The same name in another project and on another host, both without an error.
+  const namesakes = [
+    { ...failed, id: "repo-3", owner: "braidteam/Other" },
+    { ...failed, id: "repo-4", provider: "github" as const, host: "github.com" },
+  ];
+  let repositories = [failed, ...namesakes];
+  vi.stubGlobal(
+    "fetch",
+    homeFetch((url, init) => {
+      if (init?.method === "DELETE") repositories = namesakes;
+      const body =
+        url === "/api/repositories"
+          ? { repositories }
+          : url === "/api/reviews"
+            ? { ...HOME_FIXTURE, repositories }
+            : undefined;
+      return body && { ok: true, statusText: "OK", json: async () => body };
+    }),
+  );
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = host;
+  mounted = mount(AppShell, { target: root, props: { data: { ...HOME_FIXTURE, repositories } } });
+  await tick();
+  const button = root.querySelector("[data-open-repositories]")!;
+  expect(button.querySelector(".refresh-dot")).toBeTruthy();
+  expect(button.getAttribute("aria-label")).toBe("Repositories, a repository failed to sync");
+
+  const remove = root.querySelector('[data-remove-repository="repo-2"]') as HTMLButtonElement;
+  await vi.waitFor(() => {
+    expect(remove.disabled).toBe(false);
+  });
+  remove.click();
+  await tick();
+  (root.querySelector('[data-confirm-remove="repo-2"]') as HTMLButtonElement).click();
+  await vi.waitFor(() => {
+    expect(root.querySelector('[data-configured-repository="repo-2"]')).toBeNull();
+  });
+  expect(button.querySelector(".refresh-dot")).toBeNull();
+  expect(button.getAttribute("aria-label")).toBe("Repositories");
+
+  (root.querySelector("[data-queue-refresh]") as HTMLButtonElement).click();
+  await vi.waitFor(() => {
+    expect(homeUi.listed).not.toBeNull();
+  });
+  await tick();
+  expect(button.querySelector(".refresh-dot")).toBeNull();
+});
+
+test("the kept error of a removed repository does not mark a healthy one with its name", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  const message = "Could not refresh the PR list.";
+  const healthy = {
+    provider: "azure-devops" as const,
+    host: "dev.azure.com",
+    id: "ado-ledger",
+    owner: "fabrikam/Widgets",
+    name: "ledger-api",
+    webUrl: "https://dev.azure.com/fabrikam/Widgets/_git/ledger-api",
+    origin: false,
+  };
+  const snapshot = (repo: typeof healthy, error?: string): CatalogSnapshot => ({
+    provider: repo.provider,
+    host: repo.host,
+    repository: { id: repo.id, owner: repo.owner, name: repo.name, webUrl: repo.webUrl },
+    pullRequests: [],
+    ...(error ? { error } : {}),
+  });
+  const show = async (repositories: (typeof healthy)[], catalog: CatalogSnapshot[]) => {
+    if (mounted) unmount(mounted);
+    host?.remove();
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    const data = { ...HOME_FIXTURE, reviews: [], catalog, repositories };
+    mounted = mount(AppShell, { target: host, props: { data } });
+    await tick();
+    const button = host.querySelector("[data-open-repositories]")!;
+    return {
+      dot: Boolean(button.querySelector(".refresh-dot")),
+      label: button.getAttribute("aria-label"),
+      rowErrors: [...host.querySelectorAll("[data-configured-repository]")].map(
+        (row) => row.querySelector("[data-catalog-error]")?.textContent,
+      ),
+      looseErrors: [...host.querySelectorAll("p[data-catalog-error]")].map((line) =>
+        line.textContent?.trim(),
+      ),
+    };
+  };
+
+  for (const failed of [
+    // The origin remote's older address of the same repository.
+    { ...healthy, host: "fabrikam.visualstudio.com" },
+    // Deleted at the host and created again.
+    { ...healthy, id: "ado-ledger-before" },
+  ]) {
+    const catalog = [snapshot(failed, message), snapshot(healthy)];
+    expect(await show([healthy], catalog)).toEqual({
+      dot: false,
+      label: "Repositories",
+      rowErrors: [undefined],
+      looseErrors: [],
+    });
+    expect(await show([healthy, failed], catalog)).toEqual({
+      dot: true,
+      label: "Repositories, a repository failed to sync",
+      rowErrors: [undefined, message],
+      looseErrors: [],
+    });
+    // Both failed and both removed: each kept error has its own line.
+    expect(await show([], [snapshot(failed, message), snapshot(healthy, message)])).toEqual({
+      dot: false,
+      label: "Repositories",
+      rowErrors: [],
+      looseErrors: [`ledger-api: ${message}`, `ledger-api: ${message}`],
+    });
+  }
+});

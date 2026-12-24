@@ -34,6 +34,15 @@ test("SSR Home HTML contains projected groups, badges, ranges, and states before
   expect(body).toMatch(/\d+ weeks? ago/);
   expect(body).toContain("Last synced 2026-09-14 12:00 UTC");
   const cards = body.slice(body.indexOf('data-home-cards'), body.indexOf("data-home-controls"));
+  // The column is in a closed dialog.
+  const dialog = body.slice(body.indexOf("<dialog"), body.indexOf("</dialog>"));
+  expect(dialog).toContain("data-home-controls");
+  expect(dialog).not.toMatch(/^<dialog[^>]* open/);
+  const headerButton = (html: string) =>
+    html.slice(html.indexOf("data-open-repositories"), html.indexOf("data-home-cards"));
+  // The failed snapshot belongs to no configured repository here.
+  expect(headerButton(body)).toContain('aria-label="Repositories"');
+  expect(headerButton(body)).not.toContain("refresh-dot");
   const ado = body.slice(body.indexOf('data-host="azure-devops"'));
   expect(cards).not.toContain("Azure DevOps returned 401");
   expect(ado).toContain("other-repo: Azure DevOps returned 401");
@@ -55,6 +64,8 @@ test("SSR Home HTML contains projected groups, badges, ranges, and states before
       },
     },
   }).body;
+  expect(headerButton(withRow)).toContain('aria-label="Repositories, a repository failed to sync"');
+  expect(headerButton(withRow)).toContain('class="refresh-dot"');
   const adoWithRow = withRow.slice(withRow.indexOf('data-host="azure-devops"'));
   const heading = adoWithRow.slice(0, adoWithRow.indexOf('data-configured-repository="repo-2"'));
   const row = adoWithRow.slice(adoWithRow.indexOf('data-configured-repository="repo-2"'));

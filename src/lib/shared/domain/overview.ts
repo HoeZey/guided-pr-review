@@ -1,10 +1,12 @@
 import {
   type CatalogPullRequest,
   type CatalogSnapshot,
+  type ConfiguredRepository,
   type OpenActionTarget,
 } from "../contracts/catalog.ts";
 import type { ReviewSummary } from "../contracts/persistence.ts";
 import { pullRequestSyncKey } from "../contracts/provenance.ts";
+import { repositoryKey } from "./catalog.ts";
 
 export type GuideBookStatus = "grey" | "yellow" | "green";
 
@@ -53,12 +55,22 @@ export type HomeOverview = {
   lastSynced: string | undefined;
   catalogErrors: {
     provider: CatalogSnapshot["provider"];
+    host: string;
+    id: string;
     owner: string;
     name: string;
     message: string;
   }[];
   groups: HomeGroup[];
 };
+
+/** The failed sync of a configured repository. The catalog also keeps errors of removed ones. */
+export function repositoryCatalogError(
+  errors: HomeOverview["catalogErrors"],
+  repo: Pick<ConfiguredRepository, "provider" | "host" | "id">,
+): HomeOverview["catalogErrors"][number] | undefined {
+  return errors.find((entry) => repositoryKey(entry) === repositoryKey(repo));
+}
 
 export type OverviewView = { kind: "home" } | { kind: "review"; reviewId: string };
 
@@ -418,6 +430,8 @@ export function projectHomeOverview(
       ? [
           {
             provider: snapshot.provider,
+            host: snapshot.host,
+            id: snapshot.repository.id,
             owner: snapshot.repository.owner,
             name: snapshot.repository.name,
             message: snapshot.error,
