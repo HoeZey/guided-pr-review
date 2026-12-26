@@ -567,10 +567,13 @@ test("Home shows duplicate repository errors from the handler", async () => {
   });
   await addRepository(candidate);
   await vi.waitFor(() => {
-    expect(root.querySelector("[data-repository-error]")?.textContent).toBe(
+    expect(root.querySelector('[data-add-error="github"]')?.textContent?.trim()).toBe(
       "This repository is already configured",
     );
   });
+  // Only the provider of the failed add says so.
+  expect(root.querySelector('[data-add-error="azure-devops"]')).toBeNull();
+  expect(root.querySelector("[data-repository-error]")).toBeNull();
   expect(homeFetchUrls(fetchSpy).some((url) => url === "/api/actions")).toBe(false);
 });
 

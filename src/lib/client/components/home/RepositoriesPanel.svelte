@@ -62,9 +62,15 @@
     homeUi.repositoriesOpen = false;
     openMenu = null;
     confirmRemove = null;
+    homeUi.addError = null;
     await tick();
     // Safari does not focus a clicked button, so the dialog cannot give focus back by itself.
     document.querySelector<HTMLElement>("[data-open-repositories]")?.focus();
+  }
+
+  // The panel can be scrolled past the add button while its menu is still in view.
+  function intoView(el: HTMLElement): void {
+    el.scrollIntoView?.({ block: "nearest" });
   }
 
   function repoLabel(row: { provider: string; owner: string; name: string }): string {
@@ -264,10 +270,16 @@
               aria-expanded={openMenu === provider}
               onclick={() => {
                 openMenu = openMenu === provider ? null : provider;
+                homeUi.addError = null;
               }}
             >
               +
             </button>
+            {#if homeUi.addError?.provider === provider}
+              <p class="home-error" role="alert" data-add-error={provider} use:intoView>
+                {homeUi.addError.message}
+              </p>
+            {/if}
             {#if openMenu === provider}
               <div class="repo-menu">
                 <input

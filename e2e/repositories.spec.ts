@@ -179,3 +179,84 @@ test("only a click outside the panel's box closes it", async ({ page }) => {
   await expect(panel.locator(".repo-confirm")).toHaveCount(0);
   await expect(panel).toBeVisible();
 });
+
+for (const width of [1440, 600]) {
+  for (const provider of ["github", "azure-devops"] as const) {
+    test(`a failed add shows its error with the ${provider} menu open, ${width}px wide`, async ({
+      page,
+    }) => {
+      const hosts = {
+        github: { host: "github.com", owner: "example-org" },
+        "azure-devops": { host: "dev.azure.com", owner: "fabrikam/Widgets" },
+      };
+      const rows = (["github", "azure-devops"] as const).flatMap((name) =>
+        Array.from({ length: 20 }, (_, index) => ({
+          provider: name,
+          ...hosts[name],
+          name: `part-${index}`,
+        })),
+      );
+      const message = "The repository could not be saved: the store is locked by another process.";
+      let failed = 0;
+      await page.route("**/api/repositories/search*", (route) =>
+        route.fulfill({ json: { repositories: rows } }),
+      );
+      await page.route("**/api/repositories", (route) => {
+        if (route.request().method() === "POST") {
+          failed += 1;
+          return route.fulfill({ status: 500, json: { error: message } });
+        }
+        // Enough rows in the list below the GitHub menu to scroll that menu's button away.
+        const repositories = rows
+          .filter((row) => row.provider === "azure-devops")
+          .slice(10)
+          .map((row) => ({ ...row, id: row.name, webUrl: "https://example.com/", origin: false }));
+        return route.fulfill({ json: { repositories } });
+      });
+      await page.setViewportSize({ width, height: 720 });
+      await page.goto("/");
+      await page.locator("[data-open-repositories]").click();
+      const panel = page.locator(".repos-panel");
+      const toggle = panel.locator(`[data-open-repo-menu="${provider}"]`);
+      const menu = panel.locator(".repo-menu");
+      const error = panel.getByText(message);
+
+      const expectErrorInView = async () => {
+        await expect(error).toBeInViewport({ ratio: 1 });
+        await expect(menu).toBeVisible();
+        const covered = await error.evaluate((el) => {
+          const { left, top, right, bottom } = el.getBoundingClientRect();
+          return [
+            [left + 2, top + 2],
+            [right - 2, top + 2],
+            [left + 2, bottom - 2],
+            [right - 2, bottom - 2],
+          ].filter(([x, y]) => !el.contains(document.elementFromPoint(x, y)));
+        });
+        expect(covered).toEqual([]);
+      };
+
+      await toggle.click();
+      await expect(error).toHaveCount(0);
+      await menu.locator('[data-add-repository$="/part-0"]').click();
+      await expect.poll(() => failed).toBe(1);
+      await expectErrorInView();
+
+      // The wheel scrolls the panel once the menu is at its end, so the button can be out of view.
+      await menu.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        const dialog = el.closest("dialog")!;
+        dialog.scrollTop += el.getBoundingClientRect().top + 60;
+      });
+      if (provider === "github") await expect(toggle).not.toBeInViewport();
+      await menu.getByRole("button").last().click();
+      await expect.poll(() => failed).toBe(2);
+      await expectErrorInView();
+
+      // A menu that is opened again starts without the old error.
+      await toggle.click();
+      await toggle.click();
+      await expect(error).toHaveCount(0);
+    });
+  }
+}

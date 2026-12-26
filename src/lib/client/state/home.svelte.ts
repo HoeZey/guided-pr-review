@@ -73,6 +73,8 @@ export const homeUi = $state({
   configured: null as ConfiguredRepository[] | null,
   searchable: null as SearchableRepositoryCandidate[] | null,
   repositoryError: null as string | null,
+  /** Shown beside the add button of its provider: an open menu covers what is below it. */
+  addError: null as { provider: SearchableRepositoryCandidate["provider"]; message: string } | null,
   repositoryInput: "",
   adoOrganization: "",
   adoProject: "",
@@ -99,6 +101,7 @@ export function resetHomeUi(): void {
   homeUi.configured = null;
   homeUi.searchable = null;
   homeUi.repositoryError = null;
+  homeUi.addError = null;
   homeUi.repositoryInput = "";
   homeUi.adoOrganization = "";
   homeUi.adoProject = "";
@@ -130,6 +133,7 @@ export function leaveHome(): void {
   homeUi.configured = null;
   homeUi.searchable = null;
   homeUi.repositoryError = null;
+  homeUi.addError = null;
   homeUi.repositoryInput = "";
   homeUi.adoOrganization = "";
   homeUi.adoProject = "";
@@ -290,6 +294,7 @@ export function filteredSearchableRepositories(): SearchableRepositoryCandidate[
 
 export async function addRepository(candidate: SearchableRepositoryCandidate): Promise<void> {
   homeUi.repositoryBusy = true;
+  homeUi.addError = null;
   try {
     await fetchJson("/api/repositories", {
       method: "POST",
@@ -305,7 +310,10 @@ export async function addRepository(candidate: SearchableRepositoryCandidate): P
     await loadRepositories();
     await loadSearchableRepositories();
   } catch (err) {
-    homeUi.repositoryError = err instanceof Error ? err.message : String(err);
+    homeUi.addError = {
+      provider: candidate.provider,
+      message: err instanceof Error ? err.message : String(err),
+    };
     homeUi.repositoryBusy = false;
   }
 }

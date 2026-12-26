@@ -439,10 +439,25 @@ textarea::placeholder {
 }
 
 .repo-add {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   position: relative;
 }
 
+/* Its first line is level with the button. */
+.repo-add .home-error {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-top: 3px;
+  overflow-wrap: anywhere;
+  /* Space to the window's edge when it is scrolled into view. */
+  scroll-margin: 12px;
+}
+
 .repo-add-toggle {
+  flex-shrink: 0;
   width: 28px;
   height: 28px;
   border: 1px solid var(--border);
