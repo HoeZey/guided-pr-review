@@ -1,10 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { SEED_REVIEWS } from "./seed.ts";
 
-async function firstReviewHref(page: Page): Promise<string> {
-  const href = await page.locator("[data-open-review]").first().getAttribute("href");
-  expect(href).toBeTruthy();
-  return href!;
-}
+const href = `/reviews/${SEED_REVIEWS.guide}`;
 
 test("Home, review tabs, layouts, preferences, keyboard, rails, reload, and navigation", async ({
   page,
@@ -12,9 +9,8 @@ test("Home, review tabs, layouts, preferences, keyboard, rails, reload, and navi
   await page.goto("/");
   await expect(page.locator("#app")).toHaveAttribute("data-view", "home");
   await expect(page.locator("h1")).toHaveText("Home");
-  await expect(page.locator(".home-card, .boot")).toBeVisible();
+  await expect(page.locator(".home-card").first()).toBeVisible();
 
-  const href = await firstReviewHref(page);
   await page.locator(`[href="${href}"]`).first().click();
   await expect(page).toHaveURL(/\/reviews\//);
   await expect(page.locator("#app")).toHaveAttribute("data-view", "review");
@@ -22,10 +18,8 @@ test("Home, review tabs, layouts, preferences, keyboard, rails, reload, and navi
 
   const guideTab = page.locator('[role="tab"][data-tab="guide"]');
   const diffTab = page.locator('[role="tab"][data-tab="diff"]');
-  const reviewTab = page.locator('[role="tab"][data-tab="review"]');
   await expect(guideTab).toBeVisible();
   await expect(diffTab).toBeVisible();
-  await expect(reviewTab).toBeVisible();
 
   await diffTab.click();
   await expect(page.locator("#app")).toHaveAttribute("data-tab", "diff");
@@ -51,10 +45,6 @@ test("Home, review tabs, layouts, preferences, keyboard, rails, reload, and navi
   const after = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--sidebar"));
   expect(after.trim()).not.toBe(before.trim());
 
-  await reviewTab.click();
-  await expect(page.locator("#app")).toHaveAttribute("data-tab", "review");
-  await expect(page.locator('nav[aria-label="Code Review"]')).toBeVisible();
-
   await guideTab.click();
   await expect(page.locator("#app")).toHaveAttribute("data-tab", "guide");
   const pathBefore = await page.evaluate(() => document.querySelector(".file-pill[aria-current='true']")?.getAttribute("data-path"));
@@ -65,6 +55,11 @@ test("Home, review tabs, layouts, preferences, keyboard, rails, reload, and navi
   await page.reload();
   await expect(page.locator("#app")).toHaveAttribute("data-tab", "guide");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.locator("[data-display-menu] summary").click();
+  await expect(page.locator("[data-hide-unchanged]")).toHaveAttribute("aria-pressed", "true");
+  await diffTab.click();
+  await expect(page.locator('[data-diff-mode="unified"]')).toHaveAttribute("aria-selected", "true");
+  await guideTab.click();
 
   await page.locator("[data-home]").first().click();
   await expect(page).toHaveURL("/");
@@ -79,7 +74,6 @@ test("first load adopts the legacy tab from localStorage and seeds the cookie", 
   context,
 }) => {
   await page.goto("/");
-  const href = await firstReviewHref(page);
   await context.clearCookies();
   await page.addInitScript(() => {
     localStorage.setItem("guided-pr-review-tab", "diff");

@@ -68,14 +68,17 @@ function runGitProcess(request: GitProcessRequest): Promise<GitProcessResult> {
       child.kill("SIGKILL");
     }, request.timeoutMs);
 
-    const onChunk = (kind: "stdout" | "stderr") => (chunk: Buffer) => {
-      if (kind === "stdout") stdout += chunk.toString("utf8");
-      else stderr += chunk.toString("utf8");
+    const onChunk = (kind: "stdout" | "stderr") => (chunk: string) => {
+      if (kind === "stdout") stdout += chunk;
+      else stderr += chunk;
       if (stdout.length + stderr.length > request.maxOutputBytes) {
         child.kill("SIGKILL");
       }
     };
 
+    // The stream decoder holds back a character that is split across two chunks.
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
     child.stdout?.on("data", onChunk("stdout"));
     child.stderr?.on("data", onChunk("stderr"));
     child.on("error", (err) => {

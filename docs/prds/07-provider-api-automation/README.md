@@ -306,7 +306,8 @@ major 0 / minor 8 / nit 6
   diff -M has a diff --git header and no hunks, so the parser emits a
   non-stub FileChange with empty hunks. FileChange.parse in syncDiff rejects
   that object and Open fails before upsert. Typical text diffs still open.
-  Documented on 07-05; still true.
+  Documented on 07-05. Fixed later: the parser now returns such a file as a
+  stub.
 
 - severity: nit
   title: ADO login is decoded from an unverified JWT payload

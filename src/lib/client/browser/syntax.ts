@@ -24,10 +24,55 @@ const SYNTAX_LANGS = [
 
 export type SyntaxLang = (typeof SYNTAX_LANGS)[number];
 
+// Five syntax colours per theme, none red or green: those mean deleted and added lines.
+function slateTheme(
+  type: "light" | "dark",
+  text: string,
+  background: string,
+  colour: { keyword: string; function: string; string: string; comment: string; number: string },
+) {
+  const rule = (scope: string[], foreground: string) => ({ scope, settings: { foreground } });
+  return {
+    name: `slate-${type}` as const,
+    type,
+    fg: text,
+    bg: background,
+    comment: colour.comment,
+    settings: [
+      { settings: { foreground: text, background } },
+      rule(["comment", "punctuation.definition.comment"], colour.comment),
+      rule(["keyword", "storage", "entity.name.tag"], colour.keyword),
+      rule(["entity.name.function", "support.function", "support.type.property-name"], colour.function),
+      rule(["string"], colour.string),
+      rule(["constant", "keyword.other.unit"], colour.number),
+      rule(["meta.template.expression", "meta.embedded"], text),
+    ],
+  };
+}
+
+export const SYNTAX_THEMES = {
+  light: slateTheme("light", "#1B2130", "#FFFFFF", {
+    keyword: "#2F4FC4",
+    function: "#6F3BB0",
+    string: "#704D15",
+    comment: "#5C6880",
+    number: "#0B5C76",
+  }),
+  dark: slateTheme("dark", "#E8ECF4", "#141926", {
+    keyword: "#9DB4FF",
+    function: "#CBB4FF",
+    string: "#DCC7A6",
+    comment: "#93A0BA",
+    number: "#8ED0E6",
+  }),
+};
+
+type ThemeName = (typeof SYNTAX_THEMES)[keyof typeof SYNTAX_THEMES]["name"];
+
 export type HighlighterLike = {
   codeToTokens(
     code: string,
-    opts: { lang: SyntaxLang; theme: "github-light" | "github-dark" },
+    opts: { lang: SyntaxLang; theme: ThemeName },
   ): { tokens: { content: string; color?: string }[][] };
 };
 
@@ -76,11 +121,15 @@ function wordClassFor(lineType: string): string {
   return "";
 }
 
-function paintedToHtml(tokens: Painted[], wordClass: string, withColor: boolean): string {
+function paintedToHtml(tokens: Painted[], wordClass: string, comment?: string): string {
   return tokens
     .map((tok) => {
-      const cls = tok.changed && wordClass ? ` class="${wordClass}"` : "";
-      const style = withColor ? ` style="color:${tok.color || "inherit"}"` : "";
+      const changed = Boolean(tok.changed && wordClass);
+      const cls = changed ? ` class="${wordClass}"` : "";
+      // The comment colour is too faint on the changed-word surface.
+      const faint = changed && tok.color?.toUpperCase() === comment;
+      const color = faint ? "var(--text)" : tok.color || "inherit";
+      const style = comment ? ` style="color:${color}"` : "";
       return `<span${cls}${style}>${esc(tok.content)}</span>`;
     })
     .join("");
@@ -129,14 +178,11 @@ async function defaultHighlighter(lang: SyntaxLang): Promise<LoadableHighlighter
       const { createJavaScriptRegexEngine } = await import("shiki/engine/javascript");
       const createHighlighter = createBundledHighlighter({
         langs: langLoaders,
-        themes: {
-          "github-light": () => import("@shikijs/themes/github-light"),
-          "github-dark": () => import("@shikijs/themes/github-dark"),
-        },
+        themes: {},
         engine: () => createJavaScriptRegexEngine(),
       });
       return createHighlighter({
-        themes: ["github-light", "github-dark"],
+        themes: [SYNTAX_THEMES.light, SYNTAX_THEMES.dark],
         langs: [],
       }) as Promise<LoadableHighlighter>;
     })();
@@ -172,16 +218,13 @@ export async function paintLineHtml(params: PaintParams): Promise<string | null>
     return paintedToHtml(
       overlaySegments([{ content: params.content }], params.segments),
       wordClass,
-      false,
     );
   }
   try {
     const hl = await loadHighlighter(params.lang);
     await yieldPaintTurn();
-    const result = hl.codeToTokens(params.content, {
-      lang: params.lang,
-      theme: params.theme === "light" ? "github-light" : "github-dark",
-    });
+    const theme = SYNTAX_THEMES[params.theme];
+    const result = hl.codeToTokens(params.content, { lang: params.lang, theme: theme.name });
     const line = result.tokens[0] || [];
     if (!line.length) return null;
     return paintedToHtml(
@@ -190,7 +233,7 @@ export async function paintLineHtml(params: PaintParams): Promise<string | null>
         params.segments,
       ),
       wordClass,
-      true,
+      theme.comment,
     );
   } catch {
     return null;

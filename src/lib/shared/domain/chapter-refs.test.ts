@@ -211,6 +211,16 @@ test("whole-file stub resolves; ranged stub is partialStub only", () => {
   assert.deepEqual(err.partialStubs, ["package-lock.json"]);
 });
 
+test("a whole-file ref to a file without hunks keeps its reason", () => {
+  const renamed: FileChange = { path: "new.ts", stub: true, reason: "renamed from old.ts" };
+  const chapters = [{ title: "Move", why: "Done.", refs: [{ path: "new.ts" }] }];
+  assert.equal(chapterCoverageError([renamed], chapters), null);
+  const result = resolveChapterRefs([renamed], chapters);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.deepEqual(result.chapters[0].files, [{ ...renamed, additions: 0, deletions: 0 }]);
+});
+
 test("refs keep send order across files; binary needs no ref", () => {
   const files = [
     TWO_HUNK_FILE,

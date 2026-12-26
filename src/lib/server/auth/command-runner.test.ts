@@ -53,6 +53,22 @@ test("process runner maps missing command, timeout, and redacted stderr", async 
   assert.match(leaked.stderr, /\[redacted\]/);
 });
 
+test("process runner keeps a character whose bytes arrive in two chunks", async () => {
+  const script = `
+    const [first, second] = [Buffer.from([0xc3]), Buffer.from([0xa9])];
+    process.stdout.write(first);
+    process.stderr.write(first);
+    setTimeout(() => { process.stdout.write(second); process.stderr.write(second); }, 100);
+  `;
+  const result = await createProcessCommandRunner().run({
+    argv: [process.execPath, "-e", script],
+    timeoutMs: 10_000,
+    maxOutputBytes: 1024,
+  });
+  assert.equal(result.stdout, "é");
+  assert.equal(result.stderr, "é");
+});
+
 test("command runner bounds concurrent process work", async () => {
   let running = 0;
   let peak = 0;

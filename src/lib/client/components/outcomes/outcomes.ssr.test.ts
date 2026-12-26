@@ -58,11 +58,12 @@ test("Code Review SSR covers empty, exact, and outdated markup", () => {
   expect(outdated).toContain("Outdated");
 });
 
-test("empty Guide SSR shows coding-agent copy with no Generate guide button", () => {
-  const body = render(GenerateGuideEmpty).body;
+test("empty Guide SSR shows the prompt to copy with no Generate guide button", () => {
+  const body = render(GenerateGuideEmpty, { props: { prompt: "/guided-pr-review main...x" } }).body;
   expect(body).toContain("<h2>No guide</h2>");
   expect(body).toContain("Ask your coding agent to generate a reading-order guide.");
+  expect(body).toContain("/guided-pr-review main...x");
+  expect(body).toContain("data-copy-prompt");
   expect(body).not.toContain("Generate guide");
   expect(body).not.toContain("data-queue-generate");
-  expect(body).not.toContain("<button");
 });

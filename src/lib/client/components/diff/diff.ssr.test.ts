@@ -42,8 +42,8 @@ test("SSR Diff is readable when Diff is the landing view", () => {
     expect(body).toContain("hook.ts");
     expect(body).toContain("Body omitted · binary.");
     expect(body).toContain("pkg/src/a.ts");
-    expect(body).toContain("@@ -1,4 +1,5 @@");
-    expect(body).toContain("@@ -20,2 +21,2 @@");
+    expect(body).toContain("16 lines hidden");
+    expect(body).not.toContain("@@");
     expect(body).toContain(">1</span>");
     expect(body).toContain(">3</span>");
     expect(body).toContain("maps = list_maps(model.workflow_id)");

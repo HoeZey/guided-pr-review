@@ -1,8 +1,8 @@
 import {
   collapsedOnDiff,
-  filesForDiff,
   guideStops,
   markViewed,
+  orderedDiffFiles,
   parseViewed,
   serializeViewed,
   stepGuide,
@@ -66,6 +66,9 @@ function emptySession(): ReviewSession {
 
 export const session = $state<ReviewSession>(emptySession());
 
+/** The page load that session.page was filled from. */
+let adoptedPage: ReviewPageData | null = null;
+
 export function resetReviewSession(): void {
   resetComposerSession();
   resetThreadSession();
@@ -83,6 +86,7 @@ export function resetReviewSession(): void {
   session.tocOpen = next.tocOpen;
   session.ops = next.ops;
   session.page = next.page;
+  adoptedPage = null;
 }
 
 export function bindReview(
@@ -110,8 +114,10 @@ export function bindReview(
   session.ops = session.ops.filter((op) => !op.reviewId || op.reviewId === reviewId);
 }
 
+/** A new load replaces the page. A rerender with the same load keeps what the browser changed since. */
 export function adoptReviewPage(data: ReviewPageData): void {
-  if (session.page?.reviewId === data.reviewId) return;
+  if (adoptedPage === data) return;
+  adoptedPage = data;
   session.page = data;
 }
 
@@ -150,7 +156,7 @@ export function nextReadingTarget(delta: number): ReadingTarget | null {
     return next ? { id: next } : null;
   }
   if (session.tab === "diff") {
-    const rows = session.page?.diff?.files ?? filesForDiff(guide);
+    const rows = orderedDiffFiles(session.page?.diff?.files, guide);
     const i = rows.findIndex((row) => row.path === session.selectedDiffPath);
     const next = rows[i + delta];
     return next ? { id: `diff-file-${i + delta}`, path: next.path } : null;

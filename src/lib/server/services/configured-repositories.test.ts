@@ -836,6 +836,7 @@ test("failed gh or az list leaves configured repositories and returns search err
   assert.deepEqual(searched.repositories, []);
   assert.equal(searched.error?.code, "unavailable");
   assert.match(searched.error?.message ?? "", /list failed/);
+  assert.equal(searched.error?.provider, "azure-devops");
 });
 
 test("createConfiguredRepositoryService search uses createCliHostRepositoryLister over fake gh and az", async () => {

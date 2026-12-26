@@ -155,3 +155,9 @@ test("printNumberedDiff writes header, optional intent, files, stubs, and binary
   assert.equal(withoutIntent.includes("[truncated]"), false);
   assert.ok(withoutIntent.startsWith("id: rev-1\nsourceCommit: abc123\ntitle: Fix thing\n\n== src/a.ts"));
 });
+
+test("a stub with a reason prints the reason after its counts", () => {
+  const files = numberDiff([{ path: "new.ts", stub: true, reason: "renamed from old.ts" }]);
+  const text = printNumberedDiff({ id: "rev-1", sourceCommit: "abc123", title: "Move", files });
+  assert.equal(text.split("\n").at(-1), "== new.ts (stub +0 -0, renamed from old.ts)");
+});

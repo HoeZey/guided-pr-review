@@ -1,4 +1,5 @@
 import type { FileChange, GuideV1, Hunk } from "../contracts/guide.ts";
+import { sectionText } from "./chapter-refs.ts";
 
 type GuideFiles = Pick<GuideV1, "chapters" | "omitted">;
 
@@ -37,6 +38,11 @@ export function filesForDiff(guide: GuideFiles): FileChange[] {
     map.set(item.path, { path: item.path, stub: true, reason: item.reason });
   }
   return [...map.values()].sort((a, b) => compareDirPaths(a.path, b.path));
+}
+
+/** The files of the Diff in tree order. A saved diff arrives in the provider's order. */
+export function orderedDiffFiles(saved: FileChange[] | undefined, guide: GuideFiles): FileChange[] {
+  return saved ? saved.slice().sort((a, b) => compareDirPaths(a.path, b.path)) : filesForDiff(guide);
 }
 
 export function compareDirPaths(a: string, b: string): number {
@@ -125,6 +131,15 @@ export function fileTree(paths: string[]): FileTreeNode[] {
   return compactNodes(nodesFrom(root, ""));
 }
 
+/** The tree with only these files and the folders that hold them, under the same folder names. */
+export function pruneTree(nodes: FileTreeNode[], keep: ReadonlySet<string>): FileTreeNode[] {
+  return nodes.flatMap((node): FileTreeNode[] => {
+    if (node.kind === "file") return keep.has(node.path) ? [node] : [];
+    const children = pruneTree(node.children, keep);
+    return children.length ? [{ ...node, children }] : [];
+  });
+}
+
 export type GuideStop = { chapterId: string; path: string };
 
 export function guideStops(
@@ -179,6 +194,31 @@ export function guideSpyFileIndex(
   return idx;
 }
 
+/** Added and deleted lines of one file: its own counts, else its hunk lines. */
+export function fileDiffStats(file: FileChange): { additions: number; deletions: number } {
+  if (typeof file.additions === "number" || typeof file.deletions === "number") {
+    return { additions: file.additions || 0, deletions: file.deletions || 0 };
+  }
+  const totals = { additions: 0, deletions: 0 };
+  for (const hunk of file.hunks || []) {
+    for (const line of hunk.lines || []) {
+      if (line.type === "added") totals.additions += 1;
+      if (line.type === "removed") totals.deletions += 1;
+    }
+  }
+  return totals;
+}
+
+export function diffStats(files: readonly FileChange[]): { additions: number; deletions: number } {
+  const totals = { additions: 0, deletions: 0 };
+  for (const file of files) {
+    const stats = fileDiffStats(file);
+    totals.additions += stats.additions;
+    totals.deletions += stats.deletions;
+  }
+  return totals;
+}
+
 export function shownDiffCounts(s: { additions: number; deletions: number }): {
   additions?: number;
   deletions?: number;
@@ -189,14 +229,95 @@ export function shownDiffCounts(s: { additions: number; deletions: number }): {
   return out;
 }
 
-export function splitPaths(chapters: { files: { path: string }[] }[]): Set<string> {
-  const counts = new Map<string, number>();
-  for (const chapter of chapters) {
+/** The chapters that hold each path, numbered as the Guide shows them. */
+export function chapterNumbers(chapters: { files: { path: string }[] }[]): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  chapters.forEach((chapter, index) => {
     for (const path of new Set(chapter.files.map((file) => file.path))) {
-      counts.set(path, (counts.get(path) ?? 0) + 1);
+      out.set(path, [...(out.get(path) ?? []), index + 1]);
     }
+  });
+  return out;
+}
+
+/** A place in one file: the next line on each side. A stored guide need not have the old side. */
+type Place = { old?: number; new: number };
+
+/** One added or removed line, at the place it sits before. */
+type Change = Place & { removed: boolean };
+
+/** Below zero when a comes first. Removed lines in a row differ on the old side only; without it they tie. */
+function comparePlaces(a: Place, b: Place, tie = 0): number {
+  return a.new - b.new || (a.old === undefined || b.old === undefined ? tie : a.old - b.old);
+}
+
+/** Where a hunk starts, the place after its last line, and its changes. Unknown without line numbers. */
+function hunkSpan(hunk: Hunk): { from: Place; to: Place; changes: Change[] } | undefined {
+  let next = hunk.lines.find((line) => line.newLine !== undefined)?.newLine ?? hunk.newStart;
+  if (next === undefined) return undefined;
+  let old = hunk.lines.find((line) => line.oldLine !== undefined)?.oldLine ?? hunk.oldStart;
+  const from = { old, new: next };
+  const changes: Change[] = [];
+  for (const { type, oldLine, newLine } of hunk.lines) {
+    // A line on one side only sits before the next line of the other side.
+    if (type !== "added") old = oldLine ?? old;
+    if (type !== "removed") next = newLine ?? next;
+    if (type !== "context") changes.push({ old, new: next, removed: type === "removed" });
+    if (type !== "added" && old !== undefined) old += 1;
+    if (type !== "removed") next += 1;
   }
-  return new Set([...counts].filter(([, count]) => count > 1).map(([path]) => path));
+  return { from, to: { old, new: next }, changes };
+}
+
+export type ChapterHunks = { number: number; hunks: Hunk[] };
+
+/** What one row says is left out: how many lines, under which name, and which chapters change them. */
+export type HiddenRow = { count: number | null; section: string; chapters: number[] };
+
+/**
+ * The lines one file leaves out: a row before each hunk that has any, and the chapters in others
+ * that change lines after the last hunk. The file's length is not stored.
+ */
+export function hiddenRows(
+  hunks: Hunk[],
+  others: ChapterHunks[] = [],
+): { before: (HiddenRow | null)[]; after: number[] } {
+  const spans = hunks.map(hunkSpan);
+  const elsewhere = others.map((other) => ({
+    number: other.number,
+    changes: other.hunks.flatMap((hunk) => hunkSpan(hunk)?.changes ?? []),
+  }));
+  const chaptersWith = (hidden: (change: Change) => boolean) =>
+    elsewhere.filter((other) => other.changes.some(hidden)).map((other) => other.number);
+
+  const before = hunks.map((hunk, i): HiddenRow | null => {
+    const span = spans[i];
+    const section = sectionText(hunk.header).trim();
+    if (!span || (i > 0 && !spans[i - 1])) {
+      return i > 0 || hunk.header ? { count: null, section, chapters: [] } : null;
+    }
+    // Chapter refs can list hunks out of file order, so look for every part above this one.
+    const above = spans.filter(
+      (other, j) => other !== undefined && (comparePlaces(other.from, span.from) || j - i) < 0,
+    );
+    const count = span.from.new - Math.max(1, ...above.map((other) => other!.to.new));
+    if (count <= 0) return null;
+    // Without old-side numbers, a removed line at the start of this part counts as above it.
+    const chapters = chaptersWith(
+      (change) =>
+        above.every((other) => comparePlaces(change, other!.to) >= 0) &&
+        comparePlaces(change, span.from, change.removed ? -1 : 0) < 0,
+    );
+    return { count, section, chapters };
+  });
+
+  if (!spans.length || !spans.every((span) => span !== undefined)) return { before, after: [] };
+  const after = chaptersWith((change) => spans.every((span) => comparePlaces(change, span.to) >= 0));
+  return { before, after };
+}
+
+export function splitPaths(chapters: { files: { path: string }[] }[]): Set<string> {
+  return new Set([...chapterNumbers(chapters)].filter(([, list]) => list.length > 1).map(([path]) => path));
 }
 
 export function guideFileKey(path: string, chapterId?: string): string {
@@ -452,16 +573,108 @@ export function parseDiffLayout(raw: string | null, fallback: DiffLayout): DiffL
   return raw === "unified" || raw === "split" ? raw : fallback;
 }
 
-export function formatCopy(raw: string): string {
-  const escaped = String(raw)
+// A fence may sit in a list or a quote.
+const FENCE = /^((?:&gt;|[ \t]|[-*+][ \t]|\d+[.)][ \t])*)(`{3,}(?!.*`)|~{3,})/;
+// Code and bold stay inside one block. A blank line, a fence, a quote and a list item each start
+// one, and a heading is one of its own. A fenced block starts with "&#" by the time this runs.
+const BLOCK = /(^(?=[ \t]*(?:$|&gt;|&#|(?:[-*+]|\d+[.)])(?!\S)))|^[ \t]*#{1,6}(?!\S).*)/m;
+const CODE_SPAN = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/gs;
+const BOLD = /\*\*(?=\S)([^*]+)(?<=\S)\*\*/g;
+
+/** The line after the fenced block that starts here, or this same line when none does. */
+function fenceEnd(lines: string[], start: number): number {
+  const [, lead, fence] = FENCE.exec(lines[start]) ?? [];
+  if (!fence) return start;
+  // Only a mark on the fence's own line shows where the list or the quote ends.
+  const mark = lead.trim();
+  const close = new RegExp(`^(?:${mark && "&gt;|"}[ \\t])*${fence}${fence[0]}*[ \\t]*$`);
+  let blank = 0;
+  for (let at = start + 1; at < lines.length; at += 1) {
+    // After a blank line, text at the margin is outside the list or the quote.
+    if (blank && mark && /^\S/.test(lines[at])) break;
+    if (close.test(lines[at])) return at + 1;
+    if (lead && !lines[at].trim()) blank ||= at;
+  }
+  // Never closed: with something in front it ends at the blank line, at the margin with the text.
+  return blank || lines.length;
+}
+
+/** One character of a name. In shell and YAML $ stands in front of a variable; elsewhere it is part of a name. */
+function nameChar(lang: string): string {
+  const dollar = /^(?:bash|yaml)$/.test(lang) ? "" : "$";
+  const hyphen = /^(?:css|html|yaml|toml|json)$/.test(lang) ? "-" : "";
+  return `[\\p{L}\\p{N}_${dollar}${hyphen}]`;
+}
+
+const DEFINES = /(?<![\p{L}\p{N}_$-])(?:def|class|function|func|fn|const|let|var|type|interface|enum|struct)\s+$/u;
+
+/** Where a term stands in a line of code. A term that starts or ends a name matches whole names only. */
+export function termMatches(text: string, term: string, lang: string): { start: number; end: number }[] {
+  const typed = term.trim();
+  if (!typed) return [];
+  const name = nameChar(lang);
+  const before = new RegExp(`^${name}`, "u").test(typed) ? `(?<!${name})` : "";
+  const after = new RegExp(`${name}$`, "u").test(typed) ? `(?!${name})` : "";
+  const body = typed.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  return [...text.matchAll(new RegExp(before + body + after, "gu"))].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
+}
+
+/** Whether the match that starts here is the name being defined. */
+export function isDefinition(text: string, start: number): boolean {
+  return DEFINES.test(text.slice(0, start));
+}
+
+/** Whether a line that shows in these files holds the term. */
+export function linesHaveTerm(
+  files: (Pick<FileChange, "hunks" | "stub"> & { lang: string })[],
+  term: string,
+  hideUnchanged: boolean,
+): boolean {
+  return files.some(
+    (file) =>
+      !file.stub &&
+      (file.hunks ?? []).some((hunk) =>
+        (hunk.lines ?? []).some(
+          (line) =>
+            !(hideUnchanged && line.type === "context") &&
+            termMatches(line.content, term, file.lang).length > 0,
+        ),
+      ),
+  );
+}
+
+/** The HTML of a piece of prose. A code span that isTerm accepts becomes a button around its code. */
+export function formatCopy(raw: string, isTerm?: (code: string) => boolean): string {
+  // Typed text has no "&#" once it is escaped, so the last step restores only these.
+  const asTyped = (code: string) => code.replace(/[*`~]/g, (mark) => `&#${mark.charCodeAt(0)};`);
+  const lines = String(raw)
+    .replace(/\r\n?/g, "\n")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-  const inline = escaped
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  return inline
-    .split(/\n{2,}/)
-    .map((block) => `<p>${block.replace(/\n/g, "<br>")}</p>`)
-    .join("");
+    .replace(/>/g, "&gt;")
+    .split("\n");
+  for (let at = 0; at < lines.length; at += 1) {
+    const end = fenceEnd(lines, at);
+    if (end > at) lines.splice(at, end - at, asTyped(lines.slice(at, end).join("<br>")));
+  }
+  const html = lines
+    .join("\n")
+    .split(BLOCK)
+    .map((block) =>
+      block
+        .replace(CODE_SPAN, (_, _ticks, code: string) => {
+          const html = `<code>${asTyped(code)}</code>`;
+          const typed = code.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+          return isTerm?.(typed) ? `<button type="button" class="term">${html}</button>` : html;
+        })
+        .replace(BOLD, "<strong>$1</strong>"),
+    )
+    .join("")
+    .replace(/\n(?:[ \t]*\n)+/g, "</p><p>")
+    .replace(/\n/g, "<br>")
+    .replace(/&#(\d+);/g, (_, mark) => String.fromCharCode(Number(mark)));
+  return `<p>${html}</p>`;
 }

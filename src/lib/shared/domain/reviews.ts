@@ -6,6 +6,7 @@ import {
   type AzureDevOpsProviderContext,
   pullRequestSyncKey,
 } from "../contracts/provenance.ts";
+import { diffStats } from "./guide-view.ts";
 
 export const AGENT_CONNECTED_MS = 35_000;
 
@@ -142,7 +143,9 @@ export function reviewSummary(record: ReviewRecord): ListReviewsOutput["reviews"
     base: record.guide.base,
     head: record.guide.head,
     ...(record.guide.unchaptered ? { unchaptered: true as const } : {}),
-    ...(record.diff ? { diffCommit: record.diff.sourceCommit } : {}),
+    ...(record.diff
+      ? { diffCommit: record.diff.sourceCommit, ...diffStats(record.diff.files) }
+      : {}),
   };
   if (!source) return summary;
   return {

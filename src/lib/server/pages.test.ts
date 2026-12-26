@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { GuideV1 } from "../shared/contracts/guide.ts";
+import { tools } from "../shared/contracts/tools.ts";
 import { projectHomeOverview } from "../shared/domain/overview.ts";
+import { createMcpHandler } from "./mcp/handler.ts";
 import { loadHomePage, loadReviewPage } from "./pages.ts";
 import { jsonRepositories, resetJsonStoreCache } from "./repositories/json/store.ts";
 import { createAppServices } from "./services/app.ts";
@@ -133,5 +135,62 @@ test("SSR home and review page data come from services without a Store v1 dump",
     if (unknown.kind !== "home") return;
     assert.equal(unknown.reviews[0].id, id);
     assertNoSecrets(unknown);
+  });
+});
+
+test("Home data and list_reviews count the saved diff and carry none of its files", async () => {
+  await withStore(async () => {
+    const addedAt = "2026-09-14T00:00:00.000Z";
+    const files = [
+      // Counts on the file win over its hunks.
+      { path: "big.ts", additions: 1200, deletions: 3, hunks: [{ lines: [] }] },
+      {
+        path: "small.ts",
+        hunks: [
+          {
+            lines: [
+              { type: "context", content: "a" },
+              { type: "added", content: "b" },
+              { type: "added", content: "c" },
+              { type: "removed", content: "d" },
+            ],
+          },
+        ],
+      },
+    ];
+    await writeFile(
+      join(process.env.GUIDED_PR_REVIEW_DATA!, "reviews.json"),
+      JSON.stringify({
+        version: 1,
+        activeId: null,
+        reviews: [
+          {
+            id: "saved",
+            addedAt,
+            guide: sampleGuide,
+            diff: { sourceCommit: SHA_B, targetCommit: SHA_A, files },
+          },
+          { id: "unsaved", addedAt, guide: sampleGuide },
+        ],
+      }),
+    );
+    const services = createAppServices(jsonRepositories);
+
+    const home = await loadHomePage(services);
+    const [saved, unsaved] = home.reviews;
+    assert.deepEqual([saved.additions, saved.deletions], [1202, 4]);
+    assert.equal("additions" in unsaved || "deletions" in unsaved, false);
+    assert.equal(JSON.stringify(home).includes("small.ts"), false);
+
+    const rpc = await createMcpHandler(services).handleMcpJson({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "list_reviews", arguments: {} },
+    });
+    const listed = tools.list_reviews.output.parse(
+      (rpc as { result: { structuredContent: unknown } }).result.structuredContent,
+    );
+    assert.deepEqual(listed.reviews, home.reviews);
   });
 });

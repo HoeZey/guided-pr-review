@@ -49,3 +49,15 @@ test("unchaptered Guide SSR shows coding-agent copy and never a walkthrough", ()
   expect(body).not.toContain("Raw diff until a reading-order guide is generated.");
   expect(body).not.toContain('class="guide-section"');
 });
+
+test("Guide SSR underlines only the terms the chapter's code has", () => {
+  const [core, tests] = GUIDE_CHAPTERED.chapters;
+  const { body } = render(GuideView, {
+    props: {
+      guide: { ...GUIDE_CHAPTERED, chapters: [{ ...core, why: "`list_maps` and `pinned`." }, tests] },
+    },
+  });
+  expect(body).toContain('<button type="button" class="term"><code>list_maps</code></button>');
+  // Only the other chapter has this one.
+  expect(body).toContain("and <code>pinned</code>");
+});

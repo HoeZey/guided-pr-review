@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CommentThread } from "$lib/shared/contracts/comments";
   import type { FileChange } from "$lib/shared/contracts/guide";
-  import { isUnchangedGap, type DiffLayout } from "$lib/shared/domain/guide-view";
+  import { fileDiffStats, hiddenRows, isUnchangedGap, type ChapterHunks, type DiffLayout } from "$lib/shared/domain/guide-view";
   import type { CommentSlotSide } from "$lib/shared/domain/comment-slots";
   import { openCreateComposer, openLineComposer, composerSession } from "$lib/client/state/composer.svelte";
   import { threadSession } from "$lib/client/state/threads.svelte";
@@ -11,8 +11,8 @@
   import UnchangedGap from "./UnchangedGap.svelte";
   import UnifiedRow from "./UnifiedRow.svelte";
   import CommentStack from "./CommentStack.svelte";
-  import { fileDiffStats, languageFor, projectHunkLines } from "./project";
-  import { resizeSplit, syncSplitCommentSpacers } from "$lib/client/browser/interaction";
+  import { codeHeight, languageFor, lineNumberDigits, projectHunkLines, type FileChapters } from "./project";
+  import { resizeSplit, syncSplitCommentSpacers, syncSplitScroll } from "$lib/client/browser/interaction";
 
   let {
     file,
@@ -26,6 +26,8 @@
     headerThreads = [],
     afterThreads = () => [],
     commentable = false,
+    also,
+    elsewhere,
     headerComposer = false,
     afterComposer = () => false,
     ontoggle,
@@ -42,6 +44,9 @@
     headerThreads?: CommentThread[];
     afterThreads?: (hunkIndex: number, itemIndex: number, side: CommentSlotSide) => CommentThread[];
     commentable?: boolean;
+    also?: FileChapters;
+    /** This file's hunks in the other chapters, whose links are in also. */
+    elsewhere?: ChapterHunks[];
     headerComposer?: boolean;
     afterComposer?: (hunkIndex: number, itemIndex: number, side: CommentSlotSide) => boolean;
     ontoggle?: (path: string) => void;
@@ -50,6 +55,16 @@
 
   const lang = $derived(languageFor(file));
   const stats = $derived(fileDiffStats(file));
+  const hidden = $derived(hiddenRows(file.hunks || [], elsewhere));
+  const projections = $derived(
+    (file.hunks || []).map((hunk) => projectHunkLines(hunk.lines || [], hideUnchanged)),
+  );
+  const height = $derived(
+    codeHeight(
+      projections.map((projected) => (layout === "split" ? projected.split : projected.unified)),
+      hidden.before.filter(Boolean).length + (hidden.after.length ? 1 : 0),
+    ),
+  );
   const selectedLines = $derived.by(() => {
     const lines = new Set<number>();
     const target = composerSession.target;
@@ -89,6 +104,7 @@
     {collapsed}
     {viewed}
     {stats}
+    {also}
     {commentable}
     ontoggle={() => ontoggle?.(file.path)}
     onviewed={(next) => onviewed?.(file.path, next)}
@@ -96,15 +112,20 @@
   >
     <CommentStack threads={headerThreads} showComposer={headerComposer} />
   </FileHeader>
-  <div class="file-body">
+  <div class="file-body" style:--line-digits={lineNumberDigits(file)} style:--code-height="{height}px">
     {#if file.stub}
       <div class="stub">Body omitted{file.reason ? ` · ${file.reason}` : ""}.</div>
     {:else}
       {#each file.hunks || [] as hunk, hi (hunk.header ?? hi)}
-        {@const projected = projectHunkLines(hunk.lines || [], hideUnchanged)}
-        <HunkHeader header={hunk.header} />
+        {@const projected = projections[hi]}
+        {@const gap = hidden.before[hi]}
+        {#if gap}<HunkHeader row={gap} links={also?.links} />{/if}
         {#if layout === "split"}
-          <div class="diff split" use:syncSplitCommentSpacers={afterThreads}>
+          <div
+            class="diff split"
+            use:syncSplitCommentSpacers={afterThreads}
+            use:syncSplitScroll={projected.split}
+          >
             <div class="split-pane left">
               {#each projected.split as item, i (`l${i}`)}
                 {@const own = afterThreads(hi, i, "left")}
@@ -180,6 +201,9 @@
           </div>
         {/if}
       {/each}
+      {#if hidden.after.length}
+        <HunkHeader row={{ count: null, section: "", chapters: hidden.after }} later links={also?.links} />
+      {/if}
     {/if}
   </div>
 </section>

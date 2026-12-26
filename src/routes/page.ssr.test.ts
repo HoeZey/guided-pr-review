@@ -14,8 +14,8 @@ test("Home page SSR includes fake Home chrome", () => {
 
 test("GET / page SSR includes projected Home content before client JavaScript", () => {
   const { body } = render(HomePage, { props: { data: HOME_FIXTURE } });
-  expect(body).toContain("Review requests");
-  expect(body).toContain("Local ranges");
+  expect(body).toContain("To review");
+  expect(body).toContain("Local changes");
   expect(body).toContain("Last synced 2026-09-14 12:00 UTC");
   expect(body).toContain(reviewPath("saved-current"));
   expect(body).not.toContain("Loading…");

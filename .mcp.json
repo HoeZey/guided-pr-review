@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "ado": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@azure-devops/mcp", "braidteam", "--authentication", "azcli"],
+      "env": {
+        "ado_mcp_project": "BRAID",
+        "ado_mcp_team": "BRAID Team"
+      }
+    }
+  }
+}
