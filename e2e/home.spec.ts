@@ -5,7 +5,7 @@ const CARD = ".home-card:visible";
 /** The same part has the same right edge on every card that shows it. */
 async function expectLinedUp(page: Page, size: string) {
   // A local card has no host link, and its book still sits in the same column.
-  for (const selector of [".home-card-size .add", ".home-card-size .del", ".guide-book"]) {
+  for (const selector of [".home-card-size .stats", ".guide-book"]) {
     const found = await page
       .locator(`${CARD} ${selector}`)
       .evaluateAll((parts) => parts.map((el) => Math.round(el.getBoundingClientRect().right)));
@@ -14,13 +14,14 @@ async function expectLinedUp(page: Page, size: string) {
   }
 }
 
-/** The space between the title, the two numbers and the book of one card. */
+/** The space between what a card shows at its right: a status, the two numbers, the book and the link. */
 const gaps = (card: Locator) =>
   card.evaluate((el) => {
-    const boxes = [".home-card-open", ".add", ".del", ".guide-book"].map((selector) =>
-      el.querySelector(selector)!.getBoundingClientRect(),
-    );
-    return boxes.slice(1).map((box, i) => box.left - boxes[i].right);
+    const parts = [".home-card-status", ".add", ".del", ".guide-book svg", ".host-link svg"];
+    const boxes = parts
+      .map((selector) => el.querySelector(selector)?.getBoundingClientRect())
+      .filter((box) => box !== undefined);
+    return boxes.slice(1).map((box, i) => Math.round(box.left - boxes[i].right));
   });
 
 const setText = (part: Locator, text: string) =>
@@ -28,15 +29,24 @@ const setText = (part: Locator, text: string) =>
     el.textContent = value;
   }, text);
 
-// Just above the width where the numbers lose their columns, and a normal window.
+// Just above the width where the numbers go under the text, and a normal window.
 for (const width of [901, 1280]) {
-  test(`the added and deleted numbers line up from card to card, ${width}px wide`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto("/");
-    await expect(page.locator(CARD).first()).toBeVisible();
+  test(`the numbers, the book and the link of a card are equally far apart, ${width}px wide`, async ({
+    page,
+  }) => {
+    const expectEven = async (card: Locator, what: string) => {
+      const found = await gaps(card);
+      expect(found.length, what).toBeGreaterThan(0);
+      expect([...new Set(found)], what).toEqual([18]);
+    };
+    // The archive has a card with a status.
+    await openHome(page, width);
     // The local review has no saved diff.
     await expect(page.locator('.home-card:has([data-open-review="seed-local"]) .home-card-size')).toHaveText("");
     await expectLinedUp(page, "seed sizes");
+    for (const card of await page.locator(CARD).filter({ has: page.locator(".host-link") }).all()) {
+      await expectEven(card, "seed sizes");
+    }
 
     // The seed changes are all one digit wide, so give one card longer numbers.
     // Four digits with a comma is the longest count: from five digits on it is 10k, 1.2m.
@@ -51,13 +61,16 @@ for (const width of [901, 1280]) {
       await setText(card.locator(".add"), added);
       await setText(card.locator(".del"), deleted);
       await expectLinedUp(page, size);
-      expect(Math.min(...(await gaps(card))), `${size}: smallest gap`).toBeGreaterThanOrEqual(4);
+      await expectEven(card, size);
     }
 
-    // A zero is left out, and the number that stays keeps its column.
+    // A zero is left out, and so are both numbers without a saved diff.
     await card.locator(".add").evaluate((el) => el.remove());
-    await page.locator(`${CARD} .del`).last().evaluate((el) => el.remove());
     await expectLinedUp(page, "one number only");
+    await expectEven(card, "one number only");
+    const archived = page.locator(".is-archived .home-card").first();
+    await archived.locator(".stats").evaluate((el) => el.remove());
+    await expectEven(archived, "a status and no numbers");
   });
 }
 
@@ -142,10 +155,13 @@ const brokenRows = (page: Page, oneRow: boolean) =>
       if (!near(text.left, start) || !near(text.right, end)) {
         out.push(`"${name}" has ${Math.round(text.width)} of ${Math.round(end - start)}px`);
       }
-      const row = [".home-card-size", ".guide-book", ".host-link, .host-link-space"].map(box);
+      // Without a saved diff there are no numbers.
+      const numbers = card.querySelector(".stats") ? [box(".home-card-size")] : [];
+      const link = box(".host-link, .host-link-space");
+      const row = [...numbers, box(".guide-book"), link];
       if (row.some((part) => part.top < text.bottom)) out.push(`a part beside "${name}"`);
-      if (!near(row[0].left, start)) out.push(`numbers of "${name}" not at the left`);
-      if (!near(row[2].right, end)) out.push(`link of "${name}" not at the right`);
+      if (numbers.some((part) => !near(part.left, start))) out.push(`numbers of "${name}" not at the left`);
+      if (!near(link.right, end)) out.push(`link of "${name}" not at the right`);
       const middles = row.map((part) => (part.top + part.bottom) / 2);
       if (oneRow && !middles.every((middle) => near(middle, middles[0]))) {
         out.push(`more than one row under "${name}"`);

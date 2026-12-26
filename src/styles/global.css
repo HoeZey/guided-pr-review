@@ -626,7 +626,7 @@ textarea::placeholder {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 18px;
   /* The host link has 6px around its icon, so icon and title are as far from the edge. */
   padding: 14px 10px 14px 16px;
   border: 1px solid var(--border);
@@ -693,32 +693,34 @@ textarea::placeholder {
   white-space: nowrap;
 }
 
+/* The numbers and the icons are all 18px apart. The margins take off the space that the
+   book and the link have around their icon. */
 .home-card-aside {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  gap: 8px 18px;
 }
 
-/* The numbers line up from card to card because nothing right of them changes width.
-   Each column fits the longest count, four digits with a sign and a comma. */
-.home-card-size {
-  min-width: 127px;
-  margin-right: 10px;
+.home-card-aside > :is(.guide-book, .guide-book-wrap) {
+  margin: 0 -4px;
+}
+
+.home-card-aside > :is(.host-link, .host-link-space) {
+  margin-left: -6px;
+}
+
+/* Without numbers it would still take a gap. */
+.home-card-size:not(:has(.stats)) {
+  display: none;
 }
 
 .home-card-size .stats {
-  display: grid;
-  grid-template-columns: 1fr 6ch;
-  gap: 8px;
-  justify-items: end;
+  display: flex;
+  gap: 18px;
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
-}
-
-.home-card-size .del {
-  grid-column: 2;
 }
 
 .home-card-status {
@@ -2919,7 +2921,6 @@ main {
 
   .home-card-size {
     order: -1;
-    min-width: 0;
     margin-right: auto;
   }
 
