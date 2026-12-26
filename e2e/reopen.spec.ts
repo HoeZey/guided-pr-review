@@ -39,4 +39,12 @@ test("a review opened again shows the guide written since the last visit", async
   await writeGuide(page, "Retry three times");
   await card.click();
   await expect(chapter).toHaveText("Retry three times");
+
+  // The pointer rests on the card while the agent writes. Give the page time to load ahead of the click.
+  await page.goBack();
+  await card.hover();
+  await page.waitForTimeout(500);
+  await writeGuide(page, "Retry, then give up");
+  await card.click();
+  await expect(chapter).toHaveText("Retry, then give up");
 });
