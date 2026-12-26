@@ -59,10 +59,12 @@ shows whether the new skill beats the current one.
   all hunks. Unchanged lines print without a number. The numbering lives in
   one shared domain function used by read_diff and chapter_review.
 - Stub files print as one line, "== path (stub +a -d)", and only accept a
-  whole-file ref. Stub rule: package-lock.json, pnpm-lock.yaml, yarn.lock,
-  uv.lock, poetry.lock, any .lock file, .min.js, .snap, and any file with
-  more than 1,000 changed lines. Binary files are listed and need no ref.
-  The Diff tab still shows every real line.
+  whole-file ref. A file without hunks is a stub too, and prints why after the
+  counts: "== path (stub +0 -0, renamed from old/path)". Stub rule:
+  package-lock.json, pnpm-lock.yaml, yarn.lock, uv.lock, poetry.lock, any
+  .lock file, .min.js, .snap, and any file with more than 1,000 changed
+  lines. Binary files are listed and need no ref. The Diff tab still shows
+  every real line.
 - chapter_review { id, sourceCommit, chapters: [{ title, why, refs }] }.
   A ref is { path } or { path, from, to }.
 - The app rejects the call when the review has no saved diff, or when

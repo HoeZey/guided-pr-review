@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { FileChange } from "../../shared/contracts/guide.ts";
 import { parseUnifiedDiff } from "./parse-unified.ts";
 
 test("keeps a removed line that looks like an old-path header", () => {
@@ -159,4 +160,70 @@ index 1111111..2222222 100644
     assert.equal(file?.path, path);
     assert.equal(file.language, "typescript");
   }
+});
+
+test("turns files without hunks into stubs that say what changed", () => {
+  const files = parseUnifiedDiff(`diff --git a/old.ts b/new.ts
+similarity index 100%
+rename from old.ts
+rename to new.ts
+diff --git "a/my \\303\\251.ts" b/my file.ts
+old mode 100644
+new mode 100755
+similarity index 100%
+rename from "my \\303\\251.ts"
+rename to my file.ts
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755
+diff --git a/pkg/__init__.py b/pkg/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/gone.txt b/gone.txt
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/odd.txt b/odd.txt
+index 1111111..2222222 100644
+`);
+  assert.deepEqual(
+    files.map((file) => FileChange.parse(file)),
+    [
+      { path: "new.ts", stub: true, reason: "renamed from old.ts" },
+      { path: "my file.ts", stub: true, reason: "renamed from my é.ts" },
+      { path: "run.sh", stub: true, reason: "mode changed to 100755" },
+      { path: "pkg/__init__.py", stub: true, reason: "empty file" },
+      { path: "gone.txt", stub: true, reason: "empty file" },
+      { path: "odd.txt", stub: true },
+    ],
+  );
+});
+
+test("keeps the hunks of a renamed, added or mode-changed file", () => {
+  const files = parseUnifiedDiff(`diff --git a/old.ts b/new.ts
+old mode 100644
+new mode 100755
+similarity index 90%
+rename from old.ts
+rename to new.ts
+index 1111111..2222222
+--- a/old.ts
++++ b/new.ts
+@@ -1 +1 @@
+-one
++two
+diff --git a/added.ts b/added.ts
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/added.ts
+@@ -0,0 +1 @@
++one
+`);
+  assert.deepEqual(
+    files.map((file) => [file.path, file.stub, file.reason, file.additions, file.deletions]),
+    [
+      ["new.ts", undefined, undefined, 1, 1],
+      ["added.ts", undefined, undefined, 1, 0],
+    ],
+  );
 });

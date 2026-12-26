@@ -25,6 +25,9 @@ const GIT_HEADER = /^diff --git (?:"a\/(?:[^"\\]|\\.)*"|a\/[^"]+) ("b\/(?:[^"\\]
 // Git ends the path with a tab when it contains a space.
 const NEW_PATH = /^\+\+\+ (?:("b\/(?:[^"\\]|\\.)*"|b\/[^"\t]+)\t?|\/dev\/null)$/;
 
+// What a file header says about a file that turns out to have no hunks.
+const HEADER_NOTE = /^(?:rename from (.+)|new mode (\d+)|(?:new|deleted) file mode \d+)$/;
+
 const PATH_ESCAPES: Record<string, string> = {
   a: "\x07",
   b: "\b",
@@ -63,7 +66,7 @@ export function parseUnifiedDiff(text: string): FileChange[] {
     const gitHeader = raw.match(GIT_HEADER);
     if (gitHeader) {
       flushFile();
-      current = { path: decodePath(gitHeader[1]), hunks: [], binary: false };
+      current = { path: unquotePath(gitHeader[1]).slice(2), hunks: [], binary: false };
       continue;
     }
     if (!current) continue;
@@ -71,9 +74,15 @@ export function parseUnifiedDiff(text: string): FileChange[] {
       current.binary = true;
       continue;
     }
+    const note = raw.match(HEADER_NOTE);
+    if (note) {
+      if (note[1]) current.reason = `renamed from ${unquotePath(note[1])}`;
+      else current.reason = note[2] ? `mode changed to ${note[2]}` : "empty file";
+      continue;
+    }
     const plusPath = raw.match(NEW_PATH);
     if (plusPath) {
-      if (plusPath[1]) current.path = decodePath(plusPath[1]);
+      if (plusPath[1]) current.path = unquotePath(plusPath[1]).slice(2);
       continue;
     }
     const hunkHeader = raw.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
@@ -101,6 +110,7 @@ type DraftFile = {
   path: string;
   hunks: Hunk[];
   binary: boolean;
+  reason?: string;
 };
 
 type DraftHunk = {
@@ -142,12 +152,12 @@ function readHunkLine(hunk: DraftHunk, raw: string): boolean {
   return false;
 }
 
-// Takes a path as git prints it, with its a/ or b/ prefix. Git quotes unusual
-// names like C strings and writes non-ASCII bytes as octal escapes. The latin1
-// round trip keeps one character per byte until all escapes are decoded.
-function decodePath(printed: string): string {
-  if (!printed.startsWith('"')) return printed.slice(2);
-  const bytes = Buffer.from(printed.slice(3, -1), "utf8")
+// Git quotes unusual names like C strings and writes non-ASCII bytes as octal
+// escapes. The latin1 round trip keeps one character per byte until all escapes
+// are decoded.
+function unquotePath(printed: string): string {
+  if (!printed.startsWith('"')) return printed;
+  const bytes = Buffer.from(printed.slice(1, -1), "utf8")
     .toString("latin1")
     .replace(/\\([0-7]{3}|.)/g, (_, escape: string) =>
       escape.length === 3
@@ -160,6 +170,9 @@ function decodePath(printed: string): string {
 function toFileChange(draft: DraftFile): FileChange {
   if (draft.binary) {
     return { path: draft.path, stub: true, reason: "binary" };
+  }
+  if (draft.hunks.length === 0) {
+    return { path: draft.path, stub: true, ...(draft.reason ? { reason: draft.reason } : {}) };
   }
   let additions = 0;
   let deletions = 0;
