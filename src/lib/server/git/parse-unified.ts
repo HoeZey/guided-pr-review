@@ -20,6 +20,21 @@ const LANG_BY_EXT: Record<string, string> = {
   java: "java",
 };
 
+// Git quotes each path on its own, and always quotes one that has a double quote in it.
+const GIT_HEADER = /^diff --git (?:"a\/(?:[^"\\]|\\.)*"|a\/[^"]+) ("b\/(?:[^"\\]|\\.)*"|b\/[^"]+)$/;
+// Git ends the path with a tab when it contains a space.
+const NEW_PATH = /^\+\+\+ (?:("b\/(?:[^"\\]|\\.)*"|b\/[^"\t]+)\t?|\/dev\/null)$/;
+
+const PATH_ESCAPES: Record<string, string> = {
+  a: "\x07",
+  b: "\b",
+  t: "\t",
+  n: "\n",
+  v: "\v",
+  f: "\f",
+  r: "\r",
+};
+
 export function parseUnifiedDiff(text: string): FileChange[] {
   const files: FileChange[] = [];
   let current: DraftFile | undefined;
@@ -44,10 +59,11 @@ export function parseUnifiedDiff(text: string): FileChange[] {
   };
 
   for (const raw of text.split(/\r?\n/)) {
-    const gitHeader = raw.match(/^diff --git a\/(.+) b\/(.+)$/);
+    if (hunk && readHunkLine(hunk, raw)) continue;
+    const gitHeader = raw.match(GIT_HEADER);
     if (gitHeader) {
       flushFile();
-      current = { path: gitHeader[2], hunks: [], binary: false };
+      current = { path: decodePath(gitHeader[1]), hunks: [], binary: false };
       continue;
     }
     if (!current) continue;
@@ -55,48 +71,24 @@ export function parseUnifiedDiff(text: string): FileChange[] {
       current.binary = true;
       continue;
     }
-    const plusPath = raw.match(/^\+\+\+ (?:b\/(.+)|\/dev\/null)$/);
+    const plusPath = raw.match(NEW_PATH);
     if (plusPath) {
-      if (plusPath[1]) current.path = plusPath[1];
+      if (plusPath[1]) current.path = decodePath(plusPath[1]);
       continue;
     }
-    if (/^(?:--- |index |old mode|new mode|new file|deleted file|similarity|rename |copy |dissimilarity)/.test(raw)) {
-      continue;
-    }
-    const hunkHeader = raw.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    const hunkHeader = raw.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
     if (hunkHeader) {
       flushHunk();
       hunk = {
         header: raw,
         oldStart: Number(hunkHeader[1]),
-        newStart: Number(hunkHeader[2]),
+        newStart: Number(hunkHeader[3]),
         oldLine: Number(hunkHeader[1]),
-        newLine: Number(hunkHeader[2]),
+        newLine: Number(hunkHeader[3]),
+        oldLeft: Number(hunkHeader[2] ?? 1),
+        newLeft: Number(hunkHeader[4] ?? 1),
         lines: [],
       };
-      continue;
-    }
-    if (!hunk) continue;
-    if (raw.startsWith("\\")) continue;
-    if (raw.startsWith("+")) {
-      hunk.lines.push({ type: "added", content: raw.slice(1), newLine: hunk.newLine });
-      hunk.newLine += 1;
-      continue;
-    }
-    if (raw.startsWith("-")) {
-      hunk.lines.push({ type: "removed", content: raw.slice(1), oldLine: hunk.oldLine });
-      hunk.oldLine += 1;
-      continue;
-    }
-    if (raw.startsWith(" ")) {
-      hunk.lines.push({
-        type: "context",
-        content: raw.slice(1),
-        oldLine: hunk.oldLine,
-        newLine: hunk.newLine,
-      });
-      hunk.oldLine += 1;
-      hunk.newLine += 1;
     }
   }
   flushFile();
@@ -117,8 +109,53 @@ type DraftHunk = {
   newStart: number;
   oldLine: number;
   newLine: number;
+  oldLeft: number;
+  newLeft: number;
   lines: Line[];
 };
+
+// The @@ header says how many lines follow. Until they are read, a line is
+// content even when it looks like a file header. False means it is not content.
+function readHunkLine(hunk: DraftHunk, raw: string): boolean {
+  if (hunk.oldLeft <= 0 && hunk.newLeft <= 0) return false;
+  const content = raw.slice(1);
+  if (raw.startsWith("+")) {
+    hunk.lines.push({ type: "added", content, newLine: hunk.newLine });
+    hunk.newLine += 1;
+    hunk.newLeft -= 1;
+    return true;
+  }
+  if (raw.startsWith("-")) {
+    hunk.lines.push({ type: "removed", content, oldLine: hunk.oldLine });
+    hunk.oldLine += 1;
+    hunk.oldLeft -= 1;
+    return true;
+  }
+  if (raw.startsWith(" ")) {
+    hunk.lines.push({ type: "context", content, oldLine: hunk.oldLine, newLine: hunk.newLine });
+    hunk.oldLine += 1;
+    hunk.newLine += 1;
+    hunk.oldLeft -= 1;
+    hunk.newLeft -= 1;
+    return true;
+  }
+  return false;
+}
+
+// Takes a path as git prints it, with its a/ or b/ prefix. Git quotes unusual
+// names like C strings and writes non-ASCII bytes as octal escapes. The latin1
+// round trip keeps one character per byte until all escapes are decoded.
+function decodePath(printed: string): string {
+  if (!printed.startsWith('"')) return printed.slice(2);
+  const bytes = Buffer.from(printed.slice(3, -1), "utf8")
+    .toString("latin1")
+    .replace(/\\([0-7]{3}|.)/g, (_, escape: string) =>
+      escape.length === 3
+        ? String.fromCharCode(parseInt(escape, 8))
+        : (PATH_ESCAPES[escape] ?? escape),
+    );
+  return Buffer.from(bytes, "latin1").toString("utf8");
+}
 
 function toFileChange(draft: DraftFile): FileChange {
   if (draft.binary) {
