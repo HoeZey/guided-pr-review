@@ -239,6 +239,7 @@
                   Remove {repoLabel(repo)}?
                   <button
                     type="button"
+                    class="ghost"
                     data-confirm-remove={repo.id}
                     disabled={homeUi.repositoryBusy}
                     onclick={() => {
@@ -248,7 +249,7 @@
                   >
                     Remove
                   </button>
-                  <button type="button" onclick={() => (confirmRemove = null)}>Cancel</button>
+                  <button type="button" class="ghost" onclick={() => (confirmRemove = null)}>Cancel</button>
                 </span>
               {/if}
             </p>

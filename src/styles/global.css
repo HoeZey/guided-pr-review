@@ -212,8 +212,14 @@ textarea::placeholder {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 28px;
+  height: 32px;
   flex-shrink: 0;
+}
+
+/* Clear of the last letter of the label. */
+.repos-btn .refresh-dot {
+  top: 3px;
+  right: 3px;
 }
 
 .repos-panel {
@@ -276,6 +282,7 @@ textarea::placeholder {
 .repos-panel .home-ado-fields input {
   min-width: 0;
   height: 36px;
+  padding: 0 10px;
   font-size: 15px;
 }
 
@@ -323,6 +330,10 @@ textarea::placeholder {
   font-size: 15px;
 }
 
+.signin-notice:has(+ .signin-notice) {
+  margin-bottom: 10px;
+}
+
 .signin-notice p {
   margin: 0 auto 0 0;
 }
@@ -344,6 +355,12 @@ textarea::placeholder {
 
 .home-error {
   color: var(--removed-text);
+}
+
+.home-error .ghost,
+.home-search-none .ghost,
+.review-banner .ghost {
+  margin-left: 8px;
 }
 
 .home-repo-form {
@@ -461,6 +478,13 @@ textarea::placeholder {
   font: inherit;
 }
 
+/* Lines up with the filter above it and has the text size of the rows it stands in for. */
+.repo-menu .home-meta {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: inherit;
+}
+
 .repo-list {
   display: grid;
   gap: 6px;
@@ -515,6 +539,9 @@ textarea::placeholder {
   position: absolute;
   top: 6px;
   right: 6px;
+  align-items: center;
+  /* As high as the first line of the row. */
+  height: 22px;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -600,7 +627,8 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 16px;
+  /* The host link has 6px around its icon, so icon and title are as far from the edge. */
+  padding: 14px 10px 14px 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--under);
@@ -861,10 +889,6 @@ button.guide-book:focus-visible {
 
 .home-group > summary h2 {
   margin: 0;
-}
-
-.home-group.is-archived .home-grid {
-  margin-top: 10px;
 }
 
 .review-banner {
@@ -1189,7 +1213,6 @@ html[data-theme="dark"] .ado-mark path {
 
 .display-toggles {
   display: flex;
-  align-items: center;
   gap: 6px;
   margin-top: 4px;
   padding-top: 6px;
@@ -1261,7 +1284,7 @@ nav {
   border-right: 0;
   background: var(--bg-sidebar);
   overflow: auto;
-  padding: 14px 14px 24px;
+  padding: 14px 16px 24px;
 }
 
 .col-handle {
@@ -1288,7 +1311,7 @@ nav {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 4px 10px;
+  padding: 2px 0 10px;
   color: var(--faint);
   font-size: 10px;
   font-weight: 600;
@@ -1298,6 +1321,11 @@ nav {
 
 .nav-label span {
   flex: 1;
+}
+
+/* Starts where the chapter numbers start. */
+.toc-panel .nav-label {
+  padding-inline: 14px;
 }
 
 main {
@@ -1325,7 +1353,7 @@ main {
 }
 
 #app[data-view="review"] .main-inner {
-  padding: var(--stage-top) 48px 72px;
+  padding: var(--stage-top) var(--guide-pad) 72px;
 }
 
 .chapter-btn {
@@ -1425,7 +1453,7 @@ main {
 .file-link.tree-file {
   /* Without room for the counts, they run into the empty indent, not out of the tree. */
   justify-content: flex-end;
-  padding-left: calc(22px + var(--tree-depth, 0) * 12px);
+  padding-left: calc(24px + var(--tree-depth, 0) * 12px);
 }
 
 .tree-file .file-link-name {
@@ -1549,13 +1577,13 @@ main {
 
 .nav-empty,
 .outcome-empty {
-  padding: 8px 16px;
   color: var(--muted);
   max-width: 62ch;
 }
 
-.outcome-empty {
-  padding: 0;
+.nav-empty {
+  margin: 0;
+  padding: 3px 8px;
 }
 
 .outcome-empty h2 {
@@ -1735,7 +1763,8 @@ main {
 .toc-file {
   display: block;
   width: 100%;
-  padding: 3px 12px 3px 28px;
+  /* Starts where the chapter title starts. */
+  padding: 3px 12px 3px 38px;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -1807,7 +1836,8 @@ main {
 }
 
 .main-inner.is-guide > .outcome-empty {
-  padding: var(--stage-top) 48px 72px;
+  max-width: calc(62ch + 2 * var(--guide-pad));
+  padding: 40px var(--guide-pad) 72px;
 }
 
 .guide-opening {
@@ -2772,10 +2802,6 @@ main {
   margin: 8px 12px 12px;
 }
 
-.review-banner .ghost {
-  margin-left: 8px;
-}
-
 .split-handle:hover,
 .split-handle:focus-visible {
   background: var(--accent);
@@ -2882,8 +2908,8 @@ main {
     font-size: 28px;
   }
 
-  .opening-facts {
-    margin-bottom: 20px;
+  .opening-cols {
+    row-gap: 20px;
   }
 
   /* No room for columns: the text has the full width, and the rest goes on a row under it. */
@@ -2920,6 +2946,7 @@ main {
   .guide-aside {
     position: static;
     max-height: none;
+    padding: 28px 0 24px;
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
