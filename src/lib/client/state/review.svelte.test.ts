@@ -5,7 +5,9 @@ import { TAB_KEY, viewedKey } from "../browser/preferences";
 import { FAKE_GUIDE, FAKE_REVIEW_OK } from "$lib/shared/shell-fakes";
 import {
   adoptLegacyTab,
+  adoptReviewPage,
   bindReview,
+  currentReviewPage,
   nextReadingTarget,
   resetReviewSession,
   session,
@@ -122,6 +124,17 @@ test("adoptLegacyTab takes the stored tab after hydration and seeds the cookie",
   expect(session.tab).toBe("guide");
   expect(hidden.getItem(TAB_KEY)).toBe("guide");
   expect(document.cookie).toContain(`${TAB_COOKIE}=guide`);
+});
+
+test("a changed page survives a rerender with the same load and gives way to a new load", () => {
+  adoptReviewPage(FAKE_REVIEW_OK);
+  session.page = { ...FAKE_REVIEW_OK, title: "Changed in the browser" };
+  adoptReviewPage(FAKE_REVIEW_OK);
+  expect(currentReviewPage(FAKE_REVIEW_OK).title).toBe("Changed in the browser");
+
+  const next = { ...FAKE_REVIEW_OK, title: "Loaded again" };
+  adoptReviewPage(next);
+  expect(currentReviewPage(next).title).toBe("Loaded again");
 });
 
 test("nextReadingTarget walks Guide files, Diff files, and Code Review axes", () => {

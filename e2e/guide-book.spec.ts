@@ -63,8 +63,9 @@ async function expectSelectable(page: Page, text: Locator, prompt: string) {
 }
 
 for (const { where, status, prompt, open } of BOOKS) {
+  // Home can show a second grey book, on the older review of reopen.spec.ts.
   const bookOf = (page: Page) =>
-    page.locator(`main:not([hidden]) button[data-guide-book="${status}"]`);
+    page.locator(`main:not([hidden]) button[data-guide-book="${status}"]`).first();
 
   test(`a click on the ${where} copies the prompt and stays there`, async ({ page, context }) => {
     await allowClipboard(context);

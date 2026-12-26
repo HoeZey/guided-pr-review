@@ -5,6 +5,7 @@ export const SEED_REVIEWS = {
   guide: "seed-guide",
   outdated: "seed-outdated",
   noGuide: "seed-no-guide",
+  guideLater: "seed-guide-later",
   own: "seed-own",
   draft: "seed-draft",
   merged: "seed-merged",
@@ -298,6 +299,16 @@ export function buildSeed(now: number): StoreV1 {
       title: "Add a retry to the beacon poller",
       hours: 1,
       commit: sha("4"),
+      unchaptered: true,
+    }),
+    // reopen.spec.ts writes the guide of this one while the other tests run.
+    hosted({
+      id: SEED_REVIEWS.guideLater,
+      repository: orchard,
+      number: 43,
+      title: "Retry the price list",
+      hours: 60,
+      commit: sha("a"),
       unchaptered: true,
     }),
     hosted({
