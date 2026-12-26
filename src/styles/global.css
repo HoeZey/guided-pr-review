@@ -701,16 +701,16 @@ textarea::placeholder {
 }
 
 /* The numbers line up from card to card because nothing right of them changes width.
-   The deleted column fits seven digits, the most an 8 MB diff can hold. A long
+   The deleted column fits five digits. A longer one widens it on its own card. A long
    added number grows to the left, into the space of the title. */
 .home-card-size {
-  min-width: 160px;
+  min-width: 135px;
   margin-right: 10px;
 }
 
 .home-card-size .stats {
   display: grid;
-  grid-template-columns: 1fr 10ch;
+  grid-template-columns: 1fr minmax(7ch, max-content);
   gap: 8px;
   justify-items: end;
   font-size: 14px;

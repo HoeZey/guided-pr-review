@@ -3,9 +3,13 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 const CARD = ".home-card:visible";
 
 /** The same part has the same right edge on every card that shows it. */
-async function expectLinedUp(page: Page, size: string) {
+async function expectLinedUp(
+  page: Page,
+  size: string,
   // A local card has no host link, and its book still sits in the same column.
-  for (const selector of [".home-card-size .add", ".home-card-size .del", ".guide-book"]) {
+  parts = [".home-card-size .add", ".home-card-size .del", ".guide-book"],
+) {
+  for (const selector of parts) {
     const found = await page
       .locator(`${CARD} ${selector}`)
       .evaluateAll((parts) => parts.map((el) => Math.round(el.getBoundingClientRect().right)));
@@ -39,11 +43,13 @@ for (const width of [901, 1280]) {
     await expectLinedUp(page, "seed sizes");
 
     // The seed changes are all one digit wide, so give one card longer numbers.
-    // A saved diff is at most 8 MB, so seven digits is the longest count.
+    // A saved diff is at most 8 MB, so seven digits is the longest count. The deleted
+    // column fits five: a longer one moves the added number of its own card.
     const card = page.locator(CARD).filter({ has: page.locator(".stats") }).first();
     for (const [added, deleted] of [
       ["+7", "−12,345"],
       ["+100,000", "−7"],
+      ["+123,456", "−12,345"],
       ["+7", "−100,000"],
       ["+123,456", "−123,456"],
       ["+1,234,567", "−1,234,567"],
@@ -51,7 +57,8 @@ for (const width of [901, 1280]) {
       const size = `${added} ${deleted}`;
       await setText(card.locator(".add"), added);
       await setText(card.locator(".del"), deleted);
-      await expectLinedUp(page, size);
+      const parts = deleted.length > "−12,345".length ? [".home-card-size .del", ".guide-book"] : undefined;
+      await expectLinedUp(page, size, parts);
       expect(Math.min(...(await gaps(card))), `${size}: smallest gap`).toBeGreaterThanOrEqual(4);
     }
 
