@@ -1,11 +1,17 @@
 <script lang="ts">
   import { shownDiffCounts } from "$lib/shared/domain/guide-view";
 
-  let { additions, deletions, grouped = false }: { additions: number; deletions: number; grouped?: boolean } =
+  let { additions, deletions, compact = false }: { additions: number; deletions: number; compact?: boolean } =
     $props();
 
+  const short = new Intl.NumberFormat("en-US", { notation: "compact" });
+
   const shown = $derived(shownDiffCounts({ additions, deletions }));
-  const format = (count: number) => (grouped ? count.toLocaleString("en-US") : String(count));
+  /** Compact is 9,999 up to four digits, then 10k and 1.2m. */
+  function format(count: number): string {
+    if (!compact) return String(count);
+    return count < 10_000 ? count.toLocaleString("en-US") : short.format(count).toLowerCase();
+  }
 </script>
 
 {#if shown.additions != null || shown.deletions != null}

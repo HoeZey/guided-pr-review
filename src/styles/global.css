@@ -701,16 +701,15 @@ textarea::placeholder {
 }
 
 /* The numbers line up from card to card because nothing right of them changes width.
-   The deleted column fits five digits. A longer one widens it on its own card. A long
-   added number grows to the left, into the space of the title. */
+   Each column fits the longest count, four digits with a sign and a comma. */
 .home-card-size {
-  min-width: 135px;
+  min-width: 127px;
   margin-right: 10px;
 }
 
 .home-card-size .stats {
   display: grid;
-  grid-template-columns: 1fr minmax(7ch, max-content);
+  grid-template-columns: 1fr 6ch;
   gap: 8px;
   justify-items: end;
   font-size: 14px;

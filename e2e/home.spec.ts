@@ -3,13 +3,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 const CARD = ".home-card:visible";
 
 /** The same part has the same right edge on every card that shows it. */
-async function expectLinedUp(
-  page: Page,
-  size: string,
+async function expectLinedUp(page: Page, size: string) {
   // A local card has no host link, and its book still sits in the same column.
-  parts = [".home-card-size .add", ".home-card-size .del", ".guide-book"],
-) {
-  for (const selector of parts) {
+  for (const selector of [".home-card-size .add", ".home-card-size .del", ".guide-book"]) {
     const found = await page
       .locator(`${CARD} ${selector}`)
       .evaluateAll((parts) => parts.map((el) => Math.round(el.getBoundingClientRect().right)));
@@ -43,22 +39,18 @@ for (const width of [901, 1280]) {
     await expectLinedUp(page, "seed sizes");
 
     // The seed changes are all one digit wide, so give one card longer numbers.
-    // A saved diff is at most 8 MB, so seven digits is the longest count. The deleted
-    // column fits five: a longer one moves the added number of its own card.
+    // Four digits with a comma is the longest count: from five digits on it is 10k, 1.2m.
     const card = page.locator(CARD).filter({ has: page.locator(".stats") }).first();
     for (const [added, deleted] of [
-      ["+7", "−12,345"],
-      ["+100,000", "−7"],
-      ["+123,456", "−12,345"],
-      ["+7", "−100,000"],
-      ["+123,456", "−123,456"],
-      ["+1,234,567", "−1,234,567"],
+      ["+7", "−9,999"],
+      ["+9,999", "−7"],
+      ["+9,999", "−9,999"],
+      ["+999k", "−1.2m"],
     ]) {
       const size = `${added} ${deleted}`;
       await setText(card.locator(".add"), added);
       await setText(card.locator(".del"), deleted);
-      const parts = deleted.length > "−12,345".length ? [".home-card-size .del", ".guide-book"] : undefined;
-      await expectLinedUp(page, size, parts);
+      await expectLinedUp(page, size);
       expect(Math.min(...(await gaps(card))), `${size}: smallest gap`).toBeGreaterThanOrEqual(4);
     }
 
@@ -168,15 +160,14 @@ for (const width of [480, 600, 768, 900]) {
     for (const [added, deleted] of [
       ["+1", "−1"],
       ["+1,234", "−567"],
-      ["+1,234,567", "−1,234,567"],
+      ["+9,999", "−9,999"],
     ]) {
       for (const [selector, value] of [[".add", added], [".del", deleted]]) {
         for (const part of await page.locator(`${CARD} ${selector}`).all()) await setText(part, value);
       }
       const size = `${added} ${deleted}`;
-      // The longest counts, and any count at 480px, may push the book and the link down.
-      const oneRow = width >= 600 && size.length < 20;
-      expect.soft(await brokenRows(page, oneRow), size).toEqual([]);
+      // At 480px the counts may push the book and the link down.
+      expect.soft(await brokenRows(page, width >= 600), size).toEqual([]);
       expect.soft(await stickingOut(page), size).toEqual([]);
     }
   });

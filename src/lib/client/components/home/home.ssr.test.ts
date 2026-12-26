@@ -110,7 +110,7 @@ test("SSR Home does not card an unsaved catalog pull request", () => {
   expect(disconnected).toContain("Refresh");
 });
 
-test("a card shows the lines of its saved diff, grouped by thousands, and no zero", () => {
+test("a card shows the lines of its saved diff, short from five digits, and no zero", () => {
   const sized = (id: string, size: { additions?: number; deletions?: number }) => ({
     ...HOME_FIXTURE.reviews.find((review) => review.id === "saved-local")!,
     id,
@@ -122,7 +122,9 @@ test("a card shows the lines of its saved diff, grouped by thousands, and no zer
         ...HOME_FIXTURE,
         catalog: [],
         reviews: [
-          sized("large", { additions: 12345, deletions: 7 }),
+          sized("four-digits", { additions: 9999, deletions: 7 }),
+          sized("thousands", { additions: 10000, deletions: 123456 }),
+          sized("millions", { additions: 999999, deletions: 1234567 }),
           sized("adds-only", { additions: 4, deletions: 0 }),
           sized("no-diff", {}),
         ],
@@ -132,8 +134,8 @@ test("a card shows the lines of its saved diff, grouped by thousands, and no zer
   const sizes = [...body.matchAll(/<span class="home-card-size">(.*?)<\/span>(?:\s|<!--[^>]*-->)*<span(?= class="guide-book)/gs)].map(
     (match) => match[1].replace(/<[^>]*>/g, "").trim(),
   );
-  expect(sizes).toEqual(["+12,345 −7", "+4", ""]);
-  expect(body).toContain('<span class="add">+12,345</span>');
+  expect(sizes).toEqual(["+9,999 −7", "+10k −123k", "+1m −1.2m", "+4", ""]);
+  expect(body).toContain('<span class="add">+9,999</span>');
   expect(body).toContain('<span class="del">−7</span>');
 });
 

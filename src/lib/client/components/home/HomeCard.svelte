@@ -85,7 +85,7 @@
       </span>
     {/if}
     <span class="home-card-size">
-      <DiffStats additions={card.additions ?? 0} deletions={card.deletions ?? 0} grouped />
+      <DiffStats additions={card.additions ?? 0} deletions={card.deletions ?? 0} compact />
     </span>
     <GuideBook status={card.bookStatus} prompt={card.prompt} />
     {#if card.webUrl}
