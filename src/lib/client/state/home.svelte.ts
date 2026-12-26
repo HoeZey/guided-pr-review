@@ -26,6 +26,12 @@ export type SearchableRepositoryCandidate = {
   webUrl?: string;
 };
 
+/** The last answer for the Azure DevOps organization and project. Editing either one clears it. */
+export type AdoCheck =
+  | { status: "edited" | "checking" }
+  | { status: "ok"; count: number }
+  | { status: "failed"; message: string };
+
 type Navigate = (path: string) => Promise<void>;
 
 async function defaultNavigate(path: string): Promise<void> {
@@ -41,6 +47,7 @@ const diffInflight = new Map<string, Promise<void>>();
 let repositoryLoadsInflight = 0;
 let configuredRepositoryError: string | null = null;
 let searchableRepositoryError: string | null = null;
+let searchTurn = 0;
 
 function beginRepositoryLoad(): void {
   repositoryLoadsInflight += 1;
@@ -57,16 +64,21 @@ function publishRepositoryError(): void {
 }
 
 export const homeUi = $state({
+  search: "",
   pasteOpen: false,
+  repositoriesOpen: false,
   pasteError: null as string | null,
   pendingActionId: null as string | null,
   listed: null as HomeListed | null,
   configured: null as ConfiguredRepository[] | null,
   searchable: null as SearchableRepositoryCandidate[] | null,
   repositoryError: null as string | null,
+  /** Shown beside the add button of its provider: an open menu covers what is below it. */
+  addError: null as { provider: SearchableRepositoryCandidate["provider"]; message: string } | null,
   repositoryInput: "",
-  adoOrganization: "braidteam",
-  adoProject: "BRAID",
+  adoOrganization: "",
+  adoProject: "",
+  adoCheck: null as AdoCheck | null,
   repositoryBusy: false,
   refreshing: false,
   lastCatalogRefreshAt: null as number | null,
@@ -80,16 +92,20 @@ export function setHomeNavigate(fn: Navigate): void {
 }
 
 export function resetHomeUi(): void {
+  homeUi.search = "";
   homeUi.pasteOpen = false;
+  homeUi.repositoriesOpen = false;
   homeUi.pasteError = null;
   homeUi.pendingActionId = null;
   homeUi.listed = null;
   homeUi.configured = null;
   homeUi.searchable = null;
   homeUi.repositoryError = null;
+  homeUi.addError = null;
   homeUi.repositoryInput = "";
-  homeUi.adoOrganization = "braidteam";
-  homeUi.adoProject = "BRAID";
+  homeUi.adoOrganization = "";
+  homeUi.adoProject = "";
+  homeUi.adoCheck = null;
   homeUi.repositoryBusy = false;
   homeUi.refreshing = false;
   homeUi.lastCatalogRefreshAt = null;
@@ -108,16 +124,20 @@ export function resetHomeUi(): void {
 }
 
 export function leaveHome(): void {
+  homeUi.search = "";
   homeUi.pasteOpen = false;
+  homeUi.repositoriesOpen = false;
   homeUi.pasteError = null;
   homeUi.pendingActionId = null;
   homeUi.listed = null;
   homeUi.configured = null;
   homeUi.searchable = null;
   homeUi.repositoryError = null;
+  homeUi.addError = null;
   homeUi.repositoryInput = "";
-  homeUi.adoOrganization = "braidteam";
-  homeUi.adoProject = "BRAID";
+  homeUi.adoOrganization = "";
+  homeUi.adoProject = "";
+  homeUi.adoCheck = null;
   homeUi.repositoryBusy = false;
   homeUi.refreshing = false;
   homeUi.refreshError = null;
@@ -190,23 +210,77 @@ function searchUrl(): string {
   return query ? `/api/repositories/search?${query}` : "/api/repositories/search";
 }
 
+/** Starts the fields at the Azure DevOps repository that was added last. */
+export function seedAdoScope(repositories: readonly ConfiguredRepository[]): void {
+  if (homeUi.adoOrganization || homeUi.adoProject) return;
+  const latest = repositories.filter((repo) => repo.provider === "azure-devops").at(-1);
+  if (!latest) return;
+  const [organization = "", project = ""] = latest.owner.split("/");
+  homeUi.adoOrganization = organization;
+  homeUi.adoProject = project;
+}
+
+export function editAdoScope(): void {
+  homeUi.adoCheck = { status: "edited" };
+  homeUi.searchable =
+    homeUi.searchable?.filter((row) => row.provider !== "azure-devops") ?? null;
+}
+
+export async function checkAdoScope(): Promise<void> {
+  if (!homeUi.adoOrganization.trim() || !homeUi.adoProject.trim()) {
+    homeUi.adoCheck = { status: "failed", message: "Fill in the organization and the project." };
+    return;
+  }
+  await loadSearchableRepositories();
+}
+
 export async function loadSearchableRepositories(): Promise<void> {
+  const turn = ++searchTurn;
+  const url = searchUrl();
+  const scoped = Boolean(homeUi.adoOrganization.trim() && homeUi.adoProject.trim());
+  if (scoped) homeUi.adoCheck = { status: "checking" };
   beginRepositoryLoad();
   try {
     const listed = await fetchJson<{
       repositories: SearchableRepositoryCandidate[];
-      error?: { code: string; message: string };
-    }>(searchUrl());
-    homeUi.searchable = listed.repositories;
-    searchableRepositoryError = listed.error?.message ?? null;
+      error?: { code: string; message: string; provider?: "azure-devops" | "github" };
+    }>(url);
+    if (turn !== searchTurn) return;
+    // The fields can change while the answer is on its way.
+    const edited = url !== searchUrl();
+    homeUi.searchable = edited
+      ? listed.repositories.filter((row) => row.provider !== "azure-devops")
+      : listed.repositories;
+    const adoError = listed.error?.provider === "azure-devops" ? listed.error.message : null;
+    if (scoped && !edited) {
+      homeUi.adoCheck = adoCheckOf(listed.repositories, adoError);
+    }
+    searchableRepositoryError = adoError ? null : (listed.error?.message ?? null);
     publishRepositoryError();
   } catch (err) {
+    if (turn !== searchTurn) return;
     homeUi.searchable = [];
+    if (homeUi.adoCheck?.status === "checking") homeUi.adoCheck = null;
     searchableRepositoryError = err instanceof Error ? err.message : String(err);
     publishRepositoryError();
   } finally {
     endRepositoryLoad();
   }
+}
+
+function adoCheckOf(
+  repositories: readonly SearchableRepositoryCandidate[],
+  error: string | null,
+): AdoCheck {
+  if (error) return { status: "failed", message: error };
+  const count = repositories.filter((row) => row.provider === "azure-devops").length;
+  // az answers an organization of another tenant with an empty list, not with an error.
+  return count > 0
+    ? { status: "ok", count }
+    : {
+        status: "failed",
+        message: "No repositories found. Check both names and the tenant of az login.",
+      };
 }
 
 export function filteredSearchableRepositories(): SearchableRepositoryCandidate[] {
@@ -220,6 +294,7 @@ export function filteredSearchableRepositories(): SearchableRepositoryCandidate[
 
 export async function addRepository(candidate: SearchableRepositoryCandidate): Promise<void> {
   homeUi.repositoryBusy = true;
+  homeUi.addError = null;
   try {
     await fetchJson("/api/repositories", {
       method: "POST",
@@ -235,7 +310,10 @@ export async function addRepository(candidate: SearchableRepositoryCandidate): P
     await loadRepositories();
     await loadSearchableRepositories();
   } catch (err) {
-    homeUi.repositoryError = err instanceof Error ? err.message : String(err);
+    homeUi.addError = {
+      provider: candidate.provider,
+      message: err instanceof Error ? err.message : String(err),
+    };
     homeUi.repositoryBusy = false;
   }
 }

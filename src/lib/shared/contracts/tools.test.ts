@@ -29,3 +29,19 @@ test("queue_action accepts only Generate guide", () => {
     assert.equal(tools.queue_action.input.safeParse(input).success, false, String(input.kind));
   }
 });
+
+test("list_reviews rows may carry the size of the saved diff, or leave it out", () => {
+  const row = { id: "rev-1", title: "One", addedAt: "2026-09-14T00:00:00.000Z", base: "a", head: "b" };
+  const parse = (extra: object) =>
+    tools.list_reviews.output.safeParse({
+      reviews: [{ ...row, ...extra }],
+      activeId: null,
+      repositories: [],
+      catalog: [],
+      actions: [],
+      agentConnected: false,
+    }).success;
+  assert.equal(parse({}), true);
+  assert.equal(parse({ additions: 4, deletions: 0 }), true);
+  assert.equal(parse({ additions: -1 }), false);
+});

@@ -16,7 +16,7 @@ export type NumberedDiffHunk = {
 
 export type NumberedDiffFile =
   | { path: string; kind: "binary" }
-  | { path: string; kind: "stub"; additions: number; deletions: number }
+  | { path: string; kind: "stub"; additions: number; deletions: number; reason?: string }
   | { path: string; kind: "file"; status: string; hunks: NumberedDiffHunk[] };
 
 const NAMED_LOCKFILES = new Set([
@@ -82,6 +82,7 @@ export function numberDiff(files: FileChange[]): NumberedDiffFile[] {
         kind: "stub",
         additions: counts.additions,
         deletions: counts.deletions,
+        ...(file.reason ? { reason: file.reason } : {}),
       };
     }
     let next = 1;
@@ -150,7 +151,8 @@ export function printNumberedDiff(input: {
       continue;
     }
     if (file.kind === "stub") {
-      out.push(`== ${file.path} (stub +${file.additions} -${file.deletions})`);
+      const reason = file.reason ? `, ${file.reason}` : "";
+      out.push(`== ${file.path} (stub +${file.additions} -${file.deletions}${reason})`);
       continue;
     }
     out.push(`== ${file.path} (${file.status})`);

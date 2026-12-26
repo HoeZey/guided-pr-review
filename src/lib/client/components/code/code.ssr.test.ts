@@ -28,8 +28,9 @@ test("SSR fixture renders unified and split rows from existing projections", () 
     expect(body).toContain("maps = list_maps(model.workflow_id)");
     expect(body).toContain("&lt;script");
     expect(body).not.toContain("<script>x</script>");
-    expect(body).toContain("hunk-header");
-    expect(body).toContain("@@ -1,4 +1,5 @@");
+    // The one part starts at line 1, so nothing is hidden before it.
+    expect(body).not.toContain("hunk-header");
+    expect(body).not.toContain("@@");
     expect(body).toContain('<span class="add">+2</span>');
     expect(body).toContain('<span class="del">−1</span>');
     expect(body).toContain("Viewed");

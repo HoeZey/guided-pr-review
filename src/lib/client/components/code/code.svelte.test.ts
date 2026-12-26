@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { mount, tick, unmount } from "svelte";
+import type { FileChange } from "$lib/shared/contracts/guide";
 import CodeFile from "./CodeFile.svelte";
 import { CODE_VIEW_FIXTURE } from "./fixture";
 import { projectHunkLines } from "./project";
@@ -25,6 +26,7 @@ function echoHighlighter() {
 }
 
 function renderFile(props: {
+  file?: FileChange;
   layout: "unified" | "split";
   hideUnchanged?: boolean;
   collapsed?: boolean;
@@ -110,4 +112,27 @@ test("Shiki failure falls back to escaped code", async () => {
   expect(code?.querySelector("script")).toBeNull();
   expect(root.querySelector(".word-add")).toBeNull();
   expect(root.querySelectorAll(".line").length).toBe(5);
+});
+
+test.each(["unified", "split"] as const)("%s rows say Lines hidden when the line numbers are not known", (layout) => {
+  const line = { type: "added" as const, content: "x" };
+  const root = renderFile({
+    layout,
+    file: {
+      path: "src/unnumbered.ts",
+      hunks: [
+        { header: "@@ broken @@", lines: [line] },
+        { lines: [line] },
+        // Its own numbers are known, but not where the part before it ends.
+        { header: "@@ -20 +20 @@", oldStart: 20, newStart: 20, lines: [{ ...line, newLine: 20 }] },
+      ],
+    },
+  });
+  expect(root.querySelectorAll(layout === "split" ? ".diff.split" : ".diff:not(.split)")).toHaveLength(3);
+  expect([...root.querySelectorAll(".hunk-header")].map((row) => row.textContent?.trim())).toEqual([
+    "Lines hidden",
+    "Lines hidden",
+    "Lines hidden",
+  ]);
+  expect(root.textContent).not.toContain("@@");
 });

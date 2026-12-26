@@ -203,8 +203,10 @@ Call each tool with the curl in Local step 2. No Cursor MCP setup is required.
 
 - list_reviews → { reviews, activeId, repositories, catalog, actions,
   agentConnected }. Review rows include base and head, and may include
-  syncKey, sourceCommit, diffCommit, unchaptered, and pullRequest (provider,
-  host, repository, number, webUrl). Catalog pull requests include isReviewer.
+  syncKey, sourceCommit, diffCommit, additions, deletions, unchaptered, and
+  pullRequest (provider, host, repository, number, webUrl). additions and
+  deletions count the lines of the saved diff. Catalog pull requests include
+  isReviewer.
 - open_pull_request { url } → { id, chaptered, behind } — open an Azure
   DevOps or GitHub pull request URL into a saved review with its diff and
   intent.

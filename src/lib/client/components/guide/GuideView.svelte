@@ -1,8 +1,12 @@
 <script lang="ts">
   import { flushSync } from "svelte";
+  import type { CatalogSnapshot } from "$lib/shared/contracts/catalog";
   import type { GuideV1 } from "$lib/shared/contracts/guide";
-  import { guidePresentsWalkthrough } from "$lib/shared/domain/overview";
+  import type { ReviewDiff } from "$lib/shared/contracts/persistence";
+  import { guidePresentsWalkthrough, guidePrompt } from "$lib/shared/domain/overview";
   import {
+    chapterNumbers,
+    type ChapterHunks,
     guideFileKey,
     markViewed,
     selectGuidePath,
@@ -17,14 +21,22 @@
   import { revealCurrentToc, suppressHoverToc } from "$lib/client/browser/interaction";
   import GenerateGuideEmpty from "../outcomes/GenerateGuideEmpty.svelte";
   import GuideChapter from "./GuideChapter.svelte";
+  import GuideOpening from "./GuideOpening.svelte";
   import GuideToc from "./GuideToc.svelte";
-  import { chaptersForNav, fileId, readGuideSpy, sectionId } from "./project";
+  import { chapterLinks, chaptersForNav, fileId, readGuideSpy, sectionId } from "./project";
+  import type { FileChapters } from "../code/project";
 
   let {
     guide,
     hidden = false,
+    diff,
+    catalog = [],
+    outdatedWarning,
   }: {
     guide: GuideV1;
+    diff?: ReviewDiff;
+    catalog?: CatalogSnapshot[];
+    outdatedWarning?: string;
     hidden?: boolean;
   } = $props();
 
@@ -60,6 +72,7 @@
       : null,
   );
   const split = $derived(splitPaths(chapters));
+  const numbers = $derived(chapterNumbers(guide.chapters));
   const selectedChapter = $derived(
     chapters.find((chapter) => chapter.id === session.selectedChapterId) || chapters[0],
   );
@@ -77,6 +90,23 @@
 
   function fileKey(chapterId: string, path: string): string {
     return guideFileKey(path, split.has(path) ? chapterId : undefined);
+  }
+
+  function otherNumbers(chapterId: string, path: string): number[] {
+    return (numbers.get(path) ?? []).filter((n) => guide.chapters[n - 1].id !== chapterId);
+  }
+
+  function elsewhere(chapterId: string, path: string): ChapterHunks[] {
+    return otherNumbers(chapterId, path).map((number) => ({
+      number,
+      hunks: guide.chapters[number - 1].files.flatMap((file) => (file.path === path ? (file.hunks ?? []) : [])),
+    }));
+  }
+
+  function alsoIn(chapterId: string, path: string): FileChapters | undefined {
+    const others = otherNumbers(chapterId, path);
+    if (!others.length) return undefined;
+    return { lead: "Also in", links: chapterLinks(guide.chapters, others, path, jumpFile) };
   }
 
   $effect(() => {
@@ -106,7 +136,7 @@
     }
   }
 
-  function jumpFile(chapterId: string, path: string, id: string): void {
+  export function jumpFile(chapterId: string, path: string, id: string): void {
     session.selectedChapterId = chapterId;
     session.selectedGuidePath = path;
     session.selectedDiffPath = path;
@@ -143,7 +173,7 @@
     let node: HTMLElement | null = anchor;
     while (node && node !== scroller) {
       top += node.offsetTop;
-      const parent = node.offsetParent;
+      const parent: Element | null = node.offsetParent;
       if (!(parent instanceof HTMLElement)) return null;
       node = parent;
     }
@@ -252,6 +282,7 @@
   <div class="main-inner is-guide">
     {#if walkthrough}
       <div class="guide-doc">
+        <GuideOpening {guide} {diff} {catalog} {outdatedWarning} />
         {#each chapters as chapter, i (chapter.id)}
           <GuideChapter
             {chapter}
@@ -272,6 +303,8 @@
               if (session.tocOpen) requestAnimationFrame(() => revealCurrentToc());
             }}
             {fileKey}
+            {alsoIn}
+            {elsewhere}
             onviewed={onFileViewed}
             ontoggle={toggleCollapsed}
             onchapterReviewed={onChapterReviewed}
@@ -279,7 +312,7 @@
         {/each}
       </div>
     {:else}
-      <GenerateGuideEmpty />
+      <GenerateGuideEmpty prompt={guidePrompt({ ...guide, webUrl: guide.source?.webUrl })} />
     {/if}
   </div>
 </main>

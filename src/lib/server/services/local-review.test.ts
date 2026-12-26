@@ -156,6 +156,49 @@ test("addLocalReview on a temporary repository saves a numbered diff with intent
   }
 });
 
+test("addLocalReview saves a diff that has files without hunks", async () => {
+  const repo = await tempRepo();
+  try {
+    const git = async (args: string[]) => {
+      const result = await run(repo.path, args);
+      assert.equal(result.code, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    await writeFile(join(repo.path, "old.ts"), "one\ntwo\n");
+    await writeFile(join(repo.path, "run.sh"), "echo hi\n");
+    await git(["add", "-A"]);
+    await git(["commit", "-m", "more files"]);
+    const base = await git(["rev-parse", "HEAD"]);
+    await git(["mv", "old.ts", "new.ts"]);
+    await git(["update-index", "--chmod=+x", "run.sh"]);
+    await writeFile(join(repo.path, "__init__.py"), "");
+    await git(["add", "__init__.py"]);
+    await git(["commit", "-m", "no content changes"]);
+
+    const reviews = createReviewService(memoryRepos(), {
+      readers: { ado: emptyReader, github: emptyReader },
+      repositoryReaders: { ado: emptyReader, github: emptyReader },
+      listConfigured: async () => [],
+      git: {
+        ensureBare: unused("ensureBare"),
+        fetchCommits: unused("fetchCommits"),
+        unifiedThreeDot: unused("unifiedThreeDot"),
+        logCommits: unused("logCommits"),
+      },
+      processRunner: createGitProcessRunner(),
+    });
+    const { id } = await reviews.addLocalReview({ repoPath: repo.path, base, head: "HEAD" });
+    const got = await reviews.get(id);
+    assert.deepEqual(got.diff?.files, [
+      { path: "__init__.py", stub: true, reason: "empty file" },
+      { path: "new.ts", stub: true, reason: "renamed from old.ts" },
+      { path: "run.sh", stub: true, reason: "mode changed to 100755" },
+    ]);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
 test("addLocalReview rejects a non-repository path, unknown commit, and empty diff", async () => {
   const repo = await tempRepo();
   const emptyDir = await mkdtemp(join(tmpdir(), "not-git-"));

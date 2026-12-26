@@ -1,10 +1,12 @@
 import {
   type CatalogPullRequest,
   type CatalogSnapshot,
+  type ConfiguredRepository,
   type OpenActionTarget,
 } from "../contracts/catalog.ts";
 import type { ReviewSummary } from "../contracts/persistence.ts";
 import { pullRequestSyncKey } from "../contracts/provenance.ts";
+import { repositoryKey } from "./catalog.ts";
 
 export type GuideBookStatus = "grey" | "yellow" | "green";
 
@@ -13,9 +15,20 @@ export type ArchivedCardLabel = "Merged" | "Closed";
 export type HomeCard = {
   id: string;
   title: string;
+  /** Local changes only. A pull request card shows its number instead. */
   range: string | undefined;
+  number?: number;
+  author?: string;
+  /** Source and target. Search matches them, the card does not show them. */
+  branches: string[];
+  isAuthor: boolean;
+  /** Orders every group: the catalog date, else the date the review was added. */
+  date: string;
+  provider?: CatalogPullRequest["provider"];
   repository: { owner: string; name: string } | undefined;
   webUrl: string | undefined;
+  /** What the grey and the yellow book put on the clipboard. */
+  prompt: string;
   reviewId: string | undefined;
   hasGuide: boolean;
   outdated: boolean;
@@ -23,6 +36,8 @@ export type HomeCard = {
   bookStatus: GuideBookStatus;
   archivedLabel?: ArchivedCardLabel;
   openTarget?: OpenActionTarget;
+  additions?: number;
+  deletions?: number;
 };
 
 export type HomeCardAction = "open-saved" | "queue-open" | "disabled-host";
@@ -46,12 +61,22 @@ export type HomeOverview = {
   lastSynced: string | undefined;
   catalogErrors: {
     provider: CatalogSnapshot["provider"];
+    host: string;
+    id: string;
     owner: string;
     name: string;
     message: string;
   }[];
   groups: HomeGroup[];
 };
+
+/** The failed sync of a configured repository. The catalog also keeps errors of removed ones. */
+export function repositoryCatalogError(
+  errors: HomeOverview["catalogErrors"],
+  repo: Pick<ConfiguredRepository, "provider" | "host" | "id">,
+): HomeOverview["catalogErrors"][number] | undefined {
+  return errors.find((entry) => repositoryKey(entry) === repositoryKey(repo));
+}
 
 export type OverviewView = { kind: "home" } | { kind: "review"; reviewId: string };
 
@@ -94,9 +119,19 @@ export function homeCardAction(
 }
 
 export function guideBookHover(status: GuideBookStatus): string {
-  if (status === "grey") return "Guide missing. Ask your coding agent to generate the guide";
-  if (status === "yellow") return "Guide stale. Ask your coding agent to update the guide";
-  return "The guide is up to date";
+  if (status === "grey") return "No guide yet. Copy the prompt";
+  if (status === "yellow") return "Guide out of date. Copy the update prompt";
+  return "Guide up to date";
+}
+
+/** The coding agent prompt that makes or updates the guide of a review. */
+export function guidePrompt(review: {
+  webUrl?: string;
+  range?: string;
+  base?: string;
+  head?: string;
+}): string {
+  return `/guided-pr-review ${review.webUrl || review.range || `${review.base}...${review.head}`}`;
 }
 
 export function resolveOverviewView(
@@ -112,13 +147,47 @@ export function resolveOverviewView(
   return { kind: "home" };
 }
 
+const AGE_UNITS = [
+  { short: "w", word: "week", minutes: 7 * 24 * 60 },
+  { short: "d", word: "day", minutes: 24 * 60 },
+  { short: "h", word: "hour", minutes: 60 },
+  { short: "m", word: "minute", minutes: 1 },
+];
+
+/** How old a card date is at now: short for the card, in full for a screen reader. */
+export function cardAge(date: string, now: number): { short: string; full: string } | undefined {
+  const then = Date.parse(date);
+  if (Number.isNaN(then)) return undefined;
+  const minutes = Math.max(0, Math.floor((now - then) / 60_000));
+  const unit = AGE_UNITS.find((row) => minutes >= row.minutes) ?? AGE_UNITS[AGE_UNITS.length - 1];
+  const count = Math.floor(minutes / unit.minutes);
+  return {
+    short: `${count}${unit.short}`,
+    full: `${count} ${unit.word}${count === 1 ? "" : "s"} ago`,
+  };
+}
+
+/** Compared as instants: the providers write their offsets and fractions differently. */
+function timeOf(date: string): number {
+  return Date.parse(date) || 0;
+}
+
 export function projectHomeCards(reviews: readonly ReviewSummary[]): HomeCard[] {
   return reviews.map((review) => {
     const hasGuide = !review.unchaptered;
     return {
       id: review.id,
       title: review.title,
-      range: homeRange(review),
+      range: review.pullRequest ? undefined : parseThreeDot(review.range),
+      number: review.pullRequest?.number,
+      branches: review.pullRequest
+        ? [review.pullRequest.sourceRef, review.pullRequest.targetRef].map(stripHeads)
+        : (review.range?.split("...") ?? []).map((ref) => stripHeads(ref.trim())),
+      isAuthor: false,
+      date: review.addedAt,
+      additions: review.additions,
+      deletions: review.deletions,
+      provider: review.pullRequest?.provider,
       repository: review.pullRequest
         ? {
             owner: review.pullRequest.repository.owner,
@@ -126,6 +195,7 @@ export function projectHomeCards(reviews: readonly ReviewSummary[]): HomeCard[] 
           }
         : undefined,
       webUrl: review.pullRequest?.webUrl,
+      prompt: guidePrompt({ ...review, webUrl: review.pullRequest?.webUrl }),
       reviewId: review.id,
       hasGuide,
       outdated: false,
@@ -136,12 +206,12 @@ export function projectHomeCards(reviews: readonly ReviewSummary[]): HomeCard[] 
 }
 
 const GROUP_TITLE: Record<HomeGroupId, string> = {
-  "review-requests": "Review requests",
-  "my-published-prs": "My published PRs",
-  "my-draft-prs": "My draft PRs",
-  "other-saved-prs": "Other saved PRs",
-  "local-ranges": "Local ranges",
-  archived: "Archived",
+  "review-requests": "To review",
+  "my-published-prs": "Your pull requests",
+  "my-draft-prs": "Your drafts",
+  "other-saved-prs": "Other saved",
+  "local-ranges": "Local changes",
+  archived: "Merged and closed",
 };
 
 function catalogCard(
@@ -160,12 +230,21 @@ function catalogCard(
   return {
     id: review?.id ?? syncKey,
     title: item.title,
-    range: `${stripHeads(item.targetRef)} ← ${stripHeads(item.sourceRef)}`,
+    range: undefined,
+    number: item.number,
+    author: item.author,
+    branches: [item.sourceRef, item.targetRef].map(stripHeads),
+    isAuthor: item.isAuthor,
+    date: item.updatedAt,
+    additions: review?.additions,
+    deletions: review?.deletions,
+    provider: item.provider,
     repository: {
       owner: item.repository.owner,
       name: item.repository.name,
     },
     webUrl: item.webUrl,
+    prompt: guidePrompt({ webUrl: item.webUrl }),
     reviewId: review?.id,
     hasGuide,
     outdated,
@@ -218,7 +297,7 @@ function isClosed(item: CatalogPullRequest): boolean {
   return item.status === "completed" || item.status === "abandoned" || item.status === "closed";
 }
 
-function catalogItemByKey(
+export function catalogItemByKey(
   catalog: readonly CatalogSnapshot[],
   key: string,
 ): CatalogPullRequest | undefined {
@@ -229,7 +308,7 @@ function catalogItemByKey(
   return undefined;
 }
 
-function sourceCommitMoved(
+export function sourceCommitMoved(
   reviewCommit: string | undefined,
   catalogCommit: string,
 ): boolean {
@@ -352,6 +431,7 @@ export function projectHomeOverview(
   const groups: HomeGroup[] = [];
   const push = (id: HomeGroupId, cards: HomeCard[], collapsed = false) => {
     if (!cards.length) return;
+    cards.sort((left, right) => timeOf(right.date) - timeOf(left.date));
     groups.push({
       id,
       title: GROUP_TITLE[id],
@@ -359,7 +439,6 @@ export function projectHomeOverview(
       ...(collapsed ? { collapsed: true } : {}),
     });
   };
-  archivedItems.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   const archived = archivedItems.map((item) => catalogCard(item, reviews, { archived: true }));
   push("review-requests", reviewRequests);
   push("my-published-prs", published);
@@ -377,6 +456,8 @@ export function projectHomeOverview(
       ? [
           {
             provider: snapshot.provider,
+            host: snapshot.host,
+            id: snapshot.repository.id,
             owner: snapshot.repository.owner,
             name: snapshot.repository.name,
             message: snapshot.error,
@@ -387,10 +468,27 @@ export function projectHomeOverview(
   return { lastSynced, catalogErrors, groups };
 }
 
-function homeRange(review: ReviewSummary): string | undefined {
-  const pr = review.pullRequest;
-  if (pr) return `${stripHeads(pr.targetRef)} ← ${stripHeads(pr.sourceRef)}`;
-  return parseThreeDot(review.range);
+function matchesSearch(card: HomeCard, words: readonly string[]): boolean {
+  const { repository } = card;
+  // One field per line, so that a word cannot match across two of them.
+  const text = [
+    card.title,
+    card.number ? `#${card.number}` : "",
+    repository ? `${repository.owner}/${repository.name}` : "",
+    card.author ?? "",
+    ...card.branches,
+  ]
+    .join("\n")
+    .toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+/** The groups holding only the cards that match every typed word. A blank query keeps them all. */
+export function searchHomeGroups(groups: readonly HomeGroup[], query: string): HomeGroup[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return groups
+    .map((group) => ({ ...group, cards: group.cards.filter((card) => matchesSearch(card, words)) }))
+    .filter((group) => group.cards.length > 0);
 }
 
 function parseThreeDot(range: string | undefined): string | undefined {
@@ -403,6 +501,6 @@ function parseThreeDot(range: string | undefined): string | undefined {
   return `${target} ← ${source}`;
 }
 
-function stripHeads(ref: string): string {
+export function stripHeads(ref: string): string {
   return ref.replace(/^refs\/heads\//i, "");
 }

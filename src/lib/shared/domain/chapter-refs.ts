@@ -32,7 +32,7 @@ type FilePlan =
 
 const PAD = 3;
 
-function sectionText(header: string | undefined): string {
+export function sectionText(header: string | undefined): string {
   if (!header) return "";
   const at = header.indexOf("@@", 2);
   if (at === -1) return "";
@@ -284,15 +284,16 @@ function resolveRefToFiles(
 ): FileChange | null {
   const entry = plan.get(ref.path);
   if (!entry || entry.kind === "binary") return null;
+  const source = fileByPath(files, ref.path);
   if (entry.kind === "stub") {
     return {
       path: ref.path,
       stub: true,
+      ...(source?.reason ? { reason: source.reason } : {}),
       additions: entry.additions,
       deletions: entry.deletions,
     };
   }
-  const source = fileByPath(files, ref.path);
   if (!source) return null;
   let from = 1;
   let to = entry.total;

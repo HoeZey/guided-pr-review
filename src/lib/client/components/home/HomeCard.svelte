@@ -1,25 +1,32 @@
 <script lang="ts">
-  import Book from "@lucide/svelte/icons/book";
-  import BookOpen from "@lucide/svelte/icons/book-open";
   import type { StoredAction } from "$lib/shared/contracts/catalog";
   import { pullRequestSyncKey } from "$lib/shared/contracts/provenance";
   import type { HomeCard } from "$lib/shared/domain/overview";
   import {
-    guideBookHover,
+    cardAge,
     homeCardAction,
     reviewPath,
   } from "$lib/shared/domain/overview";
   import { homeUi, queueHomeAction } from "$lib/client/state/home.svelte";
+  import GuideBook from "../GuideBook.svelte";
+  import ProviderIcon from "../ProviderIcon.svelte";
+  import DiffStats from "../code/DiffStats.svelte";
 
   let {
     card,
     actions: _actions,
     agentConnected,
+    now,
   }: {
     card: HomeCard;
     actions: readonly StoredAction[];
     agentConnected: boolean;
+    now: number;
   } = $props();
+
+  const age = $derived(cardAge(card.date, now));
+  const author = $derived(card.isAuthor ? undefined : card.author);
+  const hostLabel = $derived(card.provider === "github" ? "Open in GitHub" : "Open in Azure DevOps");
 
   const diffOp = $derived(
     card.openTarget ? homeUi.diffOps[pullRequestSyncKey(card.openTarget)] : undefined,
@@ -31,7 +38,6 @@
   const kind = $derived(homeCardAction(card, agentConnected));
   const busy = $derived(Boolean(inflight));
   const pending = $derived(kind === "disabled-host" || busy);
-  const bookHover = $derived(guideBookHover(card.bookStatus));
 
   function queueOpen(): void {
     if (!card.openTarget) return;
@@ -41,12 +47,14 @@
 
 {#snippet body()}
   <span class="home-card-title">{card.title}</span>
-  {#if card.repository}
-    <span class="repo-badge">{card.repository.owner} / {card.repository.name}</span>
-  {/if}
-  {#if card.range}
-    <span class="home-card-range">{card.range}</span>
-  {/if}
+  <span class="home-card-meta">
+    {#if card.repository}
+      <span class="repo-badge">{card.repository.owner} / {card.repository.name}</span>
+      #{card.number}{:else if card.range}<span class="home-card-range">{card.range}</span
+      >{/if}{#if author}{", "}{author}{/if}{#if age}{#if card.repository || card.range}{", "}{/if}<span
+        aria-hidden="true">{age.short}</span
+      ><span class="sr-only">{age.full}</span>{/if}
+  </span>
 {/snippet}
 
 <div class="home-card" class:is-pending={pending}>
@@ -76,36 +84,23 @@
         {card.archivedLabel}
       </span>
     {/if}
-    <span
-      class="home-card-book"
-      class:is-grey={card.bookStatus === "grey"}
-      class:is-yellow={card.bookStatus === "yellow"}
-      class:is-green={card.bookStatus === "green"}
-      data-guide-book={card.bookStatus}
-      aria-label={bookHover}
-    >
-      {#if card.bookStatus === "grey"}
-        <Book size={20} aria-hidden="true" />
-      {:else}
-        <BookOpen size={20} aria-hidden="true" />
-      {/if}
+    <span class="home-card-size">
+      <DiffStats additions={card.additions ?? 0} deletions={card.deletions ?? 0} compact />
     </span>
+    <GuideBook status={card.bookStatus} prompt={card.prompt} />
     {#if card.webUrl}
       <a
-        class="icon-btn ado-link"
+        class="icon-btn host-link"
         href={card.webUrl}
         target="_blank"
         rel="noreferrer"
-        aria-label="Open in Azure DevOps"
-        title="Open in Azure DevOps"
+        aria-label={hostLabel}
+        title={hostLabel}
       >
-        <svg class="ado-mark" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path
-            fill="#0078D4"
-            d="M0 8.877L2.247 5.91l8.405-3.416V.022l7.37 5.393L2.966 8.338v8.225L0 15.707zm24-4.45v14.651l-5.753 4.9-9.303-3.057v3.056l-5.978-7.416 15.057 1.798V5.415z"
-          />
-        </svg>
+        <ProviderIcon github={card.provider === "github"} />
       </a>
+    {:else}
+      <span class="host-link-space"></span>
     {/if}
   </div>
 </div>

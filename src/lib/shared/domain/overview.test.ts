@@ -4,17 +4,21 @@ import type { CatalogPullRequest, CatalogSnapshot } from "../contracts/catalog.t
 import type { ReviewSummary } from "../contracts/persistence.ts";
 import {
   HOME_PATH,
+  cardAge,
   guideBookHover,
+  guidePrompt,
   guidePresentsWalkthrough,
   homeCardAction,
   catalogHasNewChanges,
   homeDiffSyncTargets,
   projectHomeCards,
   projectHomeOverview,
+  repositoryCatalogError,
   resolveOverviewView,
   reviewLandingTab,
   reviewOutdatedWarning,
   reviewPath,
+  searchHomeGroups,
 } from "./overview.ts";
 
 function summary(overrides: Partial<ReviewSummary> = {}): ReviewSummary {
@@ -28,6 +32,15 @@ function summary(overrides: Partial<ReviewSummary> = {}): ReviewSummary {
     ...overrides,
   };
 }
+
+test("the guide prompt names the pull request URL, else the range, else base and head", () => {
+  const { base, head } = summary();
+  const url = "https://github.com/tidewater/orchard/pull/7";
+  assert.equal(guidePrompt({ webUrl: url, range: "main...x", base, head }), `/guided-pr-review ${url}`);
+  assert.equal(guidePrompt({ range: "main...x", base, head }), "/guided-pr-review main...x");
+  assert.equal(guidePrompt({ base, head }), `/guided-pr-review ${base}...${head}`);
+  assert.equal(projectHomeCards([summary()])[0].prompt, "/guided-pr-review main...feature/one");
+});
 
 test("projectHomeCards lists every saved review once", () => {
   const local = summary({ id: "local-1", title: "Local" });
@@ -113,53 +126,13 @@ test("host-backed Home cards expose the pull-request web URL; local cards do not
   );
 });
 
-test("host-backed Home cards strip refs/heads from structured refs", () => {
-  const cards = projectHomeCards([
-    summary({
-      id: "pr-1027",
-      title: "Named PR",
-      pullRequest: {
-        provider: "azure-devops",
-        host: "dev.azure.com",
-        repository: {
-          id: "repo-1",
-          owner: "braidteam/BRAID",
-          name: "braid-connection-designer",
-        },
-        number: 1027,
-        webUrl:
-          "https://dev.azure.com/braidteam/BRAID/_git/braid-connection-designer/pullrequest/1027",
-        targetRef: "Refs/Heads/develop",
-        sourceRef: "refs/heads/feature/foo",
-      },
-    }),
-  ]);
-  assert.equal(cards[0].range, "develop ← feature/foo");
-});
-
-test("host-backed Home cards show target into source", () => {
-  const cards = projectHomeCards([
-    summary({
-      id: "pr-1027",
-      title: "Named PR",
-      range: "abc...def",
-      pullRequest: {
-        provider: "azure-devops",
-        host: "dev.azure.com",
-        repository: {
-          id: "repo-1",
-          owner: "braidteam/BRAID",
-          name: "braid-connection-designer",
-        },
-        number: 1027,
-        webUrl:
-          "https://dev.azure.com/braidteam/BRAID/_git/braid-connection-designer/pullrequest/1027",
-        targetRef: "develop",
-        sourceRef: "feature/foo",
-      },
-    }),
-  ]);
-  assert.equal(cards[0].range, "develop ← feature/foo");
+test("host-backed Home cards carry number and provider, and no branch names", () => {
+  const [card] = projectHomeCards([hostedSummary("pr-1027", 1027, "Named PR")]);
+  assert.equal(card.range, undefined);
+  assert.equal(card.number, 1027);
+  assert.equal(card.provider, "azure-devops");
+  assert.equal(card.author, undefined);
+  assert.equal(card.date, "2026-09-14T00:00:00.000Z");
 });
 
 test("local Home cards parse the three-dot range as target into source", () => {
@@ -326,17 +299,17 @@ test("projectHomeOverview places each live catalog item once by reviewer then au
     [
       {
         id: "review-requests",
-        title: "Review requests",
+        title: "To review",
         titles: ["Needs review", "Mine and assigned"],
       },
       {
         id: "my-published-prs",
-        title: "My published PRs",
+        title: "Your pull requests",
         titles: ["My published"],
       },
       {
         id: "my-draft-prs",
-        title: "My draft PRs",
+        title: "Your drafts",
         titles: ["My draft"],
       },
     ],
@@ -483,6 +456,8 @@ test("a failed catalog snapshot reports an isolated error and keeps saved review
   assert.deepEqual(overview.catalogErrors, [
     {
       provider: "azure-devops",
+      host: "dev.azure.com",
+      id: "repo-1",
       owner: "braidteam/BRAID",
       name: "braid-connection-designer",
       message: "Azure DevOps returned 401",
@@ -498,6 +473,22 @@ test("a failed catalog snapshot reports an isolated error and keeps saved review
       { id: "local-ranges", titles: ["Local"] },
     ],
   );
+});
+
+test("a failed sync belongs to the repository with its host and id, not to a namesake", () => {
+  const { provider, host, repository } = originSnapshot([]);
+  const failed = { ...repository, provider, host };
+  const errors = projectHomeOverview(
+    [],
+    [originSnapshot([], { error: "Azure DevOps returned 401" })],
+  ).catalogErrors;
+  assert.equal(repositoryCatalogError(errors, failed)?.message, "Azure DevOps returned 401");
+  for (const namesake of [
+    { ...failed, host: "braidteam.visualstudio.com" },
+    { ...failed, id: "repo-recreated" },
+  ]) {
+    assert.equal(repositoryCatalogError(errors, namesake), undefined);
+  }
 });
 
 test("an empty catalog keeps saved guides visible", () => {
@@ -595,7 +586,7 @@ test("a changed saved diff marks the book yellow and the title still opens the s
   assert.equal(card.reviewId, "saved-1101");
   assert.equal(homeCardAction(card, true), "open-saved");
   assert.equal(homeCardAction(card, false), "open-saved");
-  assert.equal(guideBookHover(card.bookStatus), "Guide stale. Ask your coding agent to update the guide");
+  assert.equal(guideBookHover(card.bookStatus), "Guide out of date. Copy the update prompt");
 });
 
 test("Open saved keeps the old review and a persistent Outdated warning", () => {
@@ -757,7 +748,7 @@ test("archived cards say Merged or Closed and their book never turns yellow", ()
     [
       {
         id: "archived",
-        title: "Archived",
+        title: "Merged and closed",
         collapsed: true,
         cards: [
           {
@@ -902,7 +893,7 @@ test("projection covers grey, yellow, green, and archived book states", () => {
             outdated: false,
             archived: false,
             action: "open-saved",
-            hover: "The guide is up to date",
+            hover: "Guide up to date",
           },
           {
             title: "Needs a guide",
@@ -911,7 +902,7 @@ test("projection covers grey, yellow, green, and archived book states", () => {
             outdated: false,
             archived: false,
             action: "open-saved",
-            hover: "Guide missing. Ask your coding agent to generate the guide",
+            hover: "No guide yet. Copy the prompt",
           },
         ],
       },
@@ -926,7 +917,7 @@ test("projection covers grey, yellow, green, and archived book states", () => {
             outdated: true,
             archived: false,
             action: "open-saved",
-            hover: "Guide stale. Ask your coding agent to update the guide",
+            hover: "Guide out of date. Copy the update prompt",
           },
         ],
       },
@@ -941,7 +932,7 @@ test("projection covers grey, yellow, green, and archived book states", () => {
             outdated: false,
             archived: true,
             action: "open-saved",
-            hover: "The guide is up to date",
+            hover: "Guide up to date",
           },
         ],
       },
@@ -987,4 +978,150 @@ test("homeDiffSyncTargets covers reviewer authored rows and reviews missing a di
     targets.map((row) => row.number).sort((a, b) => a - b),
     [1101, 1106, 1301],
   );
+});
+
+test("every group is newest first on the catalog date, else the date the review was added", () => {
+  const github = {
+    id: "repo-gh",
+    owner: "example-org",
+    name: "orchard",
+    webUrl: "https://github.com/example-org/orchard",
+  };
+  const newest = catalogItem({
+    provider: "github",
+    host: "github.com",
+    repository: github,
+    number: 7,
+    title: "Newest",
+    webUrl: "https://github.com/example-org/orchard/pull/7",
+    author: "Grace",
+    // Later than Older as a date, earlier as a string.
+    updatedAt: "2026-09-15T09:00:00-05:00",
+  });
+  const older = catalogItem({ title: "Older", updatedAt: "2026-09-15T10:00:00.000Z" });
+  const overview = projectHomeOverview(
+    [
+      hostedSummary("saved-older", 1101, "Older"),
+      summary({ id: "saved-newest", syncKey: "github:github.com:repo-gh:7" }),
+      summary({ id: "local-old", title: "Old local", addedAt: "2026-09-01T00:00:00.000Z" }),
+      summary({ id: "local-new", title: "New local", addedAt: "2026-09-02T00:00:00.000Z" }),
+    ],
+    [originSnapshot([older]), originSnapshot([newest], {
+      provider: "github",
+      host: "github.com",
+      repository: github,
+    })],
+  );
+  assert.deepEqual(
+    overview.groups.map((group) => group.cards.map((card) => card.title)),
+    [
+      ["Newest", "Older"],
+      ["New local", "Old local"],
+    ],
+  );
+  const [first] = overview.groups[0].cards;
+  assert.deepEqual(
+    [first.provider, first.number, first.author, first.isAuthor, first.date],
+    ["github", 7, "Grace", false, "2026-09-15T09:00:00-05:00"],
+  );
+});
+
+test("cardAge is short on the card and in full for a screen reader", () => {
+  const now = Date.parse("2026-09-30T12:00:00.000Z");
+  const cases: [string, string, string][] = [
+    ["2026-09-30T12:00:30.000Z", "0m", "0 minutes ago"],
+    ["2026-09-30T11:20:00.000Z", "40m", "40 minutes ago"],
+    ["2026-09-30T10:00:00.000Z", "2h", "2 hours ago"],
+    ["2026-09-29T11:00:00.000Z", "1d", "1 day ago"],
+    ["2026-09-09T12:00:00.000Z", "3w", "3 weeks ago"],
+  ];
+  for (const [date, short, full] of cases) {
+    assert.deepEqual(cardAge(date, now), { short, full });
+  }
+  assert.equal(cardAge("", now), undefined);
+});
+
+function searchable() {
+  const pull = {
+    provider: "github" as const,
+    host: "github.com",
+    repository: {
+      id: "repo-orchard",
+      owner: "example-org",
+      name: "orchard",
+      webUrl: "https://github.com/example-org/orchard",
+    },
+    number: 482,
+    title: "Round totals half even",
+    webUrl: "https://github.com/example-org/orchard/pull/482",
+    sourceRef: "refs/heads/feature/banker-rounding",
+    targetRef: "refs/heads/release/spring",
+    sourceCommit: "a".repeat(40),
+    targetCommit: "b".repeat(40),
+    isDraft: false,
+    status: "completed" as const,
+    author: "Robin Vale",
+    isReviewer: false,
+    isAuthor: true,
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  };
+  const saved = (number: number, id: string, title: string) =>
+    summary({
+      id,
+      title,
+      range: undefined,
+      syncKey: `github:github.com:repo-orchard:${number}`,
+      pullRequest: {
+        provider: "github",
+        host: "github.com",
+        repository: { id: "repo-orchard", owner: "example-org", name: "orchard" },
+        number,
+        webUrl: `https://github.com/example-org/orchard/pull/${number}`,
+        targetRef: "refs/heads/main",
+        sourceRef: "refs/heads/bugfix/leap-day",
+      },
+    });
+  return projectHomeOverview(
+    [
+      saved(482, "merged", "Round totals half even"),
+      saved(17, "uncatalogued", "Count the leap day"),
+      summary({ id: "local", title: "Tidy the till", range: "trunk...chore/till-cleanup" }),
+    ],
+    [{ provider: "github", host: "github.com", repository: pull.repository, pullRequests: [pull] }],
+  ).groups;
+}
+
+const found = (query: string) =>
+  searchHomeGroups(searchable(), query).flatMap((group) => group.cards.map((card) => card.id));
+
+test("Home search matches title, number, repository, author and branch names", () => {
+  const cases: [string, string[]][] = [
+    ["totals", ["merged"]],
+    ["482", ["merged"]],
+    ["#482", ["merged"]],
+    ["#17", ["uncatalogued"]],
+    ["orchard", ["uncatalogued", "merged"]],
+    ["example-org/orchard", ["uncatalogued", "merged"]],
+    ["vale", ["merged"]],
+    ["banker-rounding", ["merged"]],
+    ["release/spring", ["merged"]],
+    ["leap-day", ["uncatalogued"]],
+    ["till-cleanup", ["local"]],
+    ["trunk", ["local"]],
+    ["refs/heads", []],
+  ];
+  for (const [query, ids] of cases) assert.deepEqual(found(query), ids, query);
+});
+
+test("Home search needs every word, in any order and any case", () => {
+  assert.deepEqual(found("  VALE   Round "), ["merged"]);
+  assert.deepEqual(found("vale leap"), []);
+});
+
+test("Home search drops groups without a match and keeps all for a blank query", () => {
+  assert.deepEqual(
+    searchHomeGroups(searchable(), "till").map((group) => group.id),
+    ["local-ranges"],
+  );
+  assert.deepEqual(searchHomeGroups(searchable(), "  "), searchable());
 });
