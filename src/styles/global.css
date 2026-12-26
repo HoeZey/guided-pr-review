@@ -2871,14 +2871,8 @@ main {
   #app[data-tab="diff"],
   #app[data-tab="review"] {
     grid-template-columns: 1fr;
-    grid-template-rows: var(--header) auto 1fr;
-  }
-
-  #app[data-tab="guide"],
-  #app[data-tab="discussion"],
-  #app[data-view="home"] {
-    grid-template-columns: 1fr;
-    grid-template-rows: var(--header) 1fr;
+    /* The header grows with a banner, so its row cannot have a fixed height. */
+    grid-template-rows: auto auto 1fr;
   }
 
   nav {

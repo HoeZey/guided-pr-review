@@ -93,3 +93,18 @@ test("in a narrow window Guide, the empty Guide and Diff start under the tabs", 
   expect(await left(page.locator(".tree-filter input"))).toBe(edge);
   expect(await left(main.locator(".file").first())).toBe(edge);
 });
+
+test("in a narrow window nothing covers the warning about an outdated guide", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  for (const tab of ["guide", "diff"] as const) {
+    await openTab(page, tab, "outdated");
+    const banner = page.locator(".review-banner");
+    const covered = await banner.evaluate((el) => {
+      const { left, top, bottom } = el.getBoundingClientRect();
+      return [top + 2, bottom - 2].filter(
+        (y) => !el.contains(document.elementFromPoint(left + 20, y)),
+      );
+    });
+    expect(covered, tab).toEqual([]);
+  }
+});
