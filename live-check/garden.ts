@@ -38,9 +38,10 @@ export const hose = 1;
 export const spade = 2;
 export const rake = 3;
 export const bed36 = { row: 36, plant: "plant 36", litres: 1 };
-export const bed37 = { row: 37, plant: "plant 37", litres: 2 };
+export const bed37 = { row: 37, plant: "plant 37", litres: 2 }; // changed
 export const bed38 = { row: 38, plant: "plant 38", litres: 3 };
 export const bed39 = { row: 39, plant: "plant 39", litres: 4 };
+export const bucket = 4;
 export const bed40 = { row: 40, plant: "plant 40", litres: 5 };
 export function water(litres: number): string {
   const café = `${litres} litres`;
