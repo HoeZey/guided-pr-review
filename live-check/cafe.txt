@@ -1,6 +1,5 @@
 Invented fixture: café menu, not UTF-8.
 crème brûlée
 pêche Melba
-thé vert
-gâteau
+gâteau au citron
 eau
