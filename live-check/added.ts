@@ -9,3 +9,5 @@ export const bed406 = { row: 406, plant: "plant 406", litres: 0 };
 export const bed407 = { row: 407, plant: "plant 407", litres: 1 };
 export const bed408 = { row: 408, plant: "plant 408", litres: 2 };
 export const bed409 = { row: 409, plant: "plant 409", litres: 3 };
+export const early = 0;
+export const later = 2;
