@@ -32,6 +32,9 @@ export const bed32 = { row: 32, plant: "plant 32", litres: 4 };
 export const bed33 = { row: 33, plant: "plant 33", litres: 5 };
 export const bed34 = { row: 34, plant: "plant 34", litres: 6 };
 export const bed35 = { row: 35, plant: "plant 35", litres: 0 };
+export const hose = 1;
+export const spade = 2;
+export const rake = 3;
 export const bed36 = { row: 36, plant: "plant 36", litres: 1 };
 export const bed37 = { row: 37, plant: "plant 37", litres: 2 };
 export const bed38 = { row: 38, plant: "plant 38", litres: 3 };
@@ -42,7 +45,7 @@ export function water(litres: number): string {
   return café;
 }
 export const mover = "this line moves";
-export const changer = "this line changes";
+export const changer = "now it is different";
 export const bed41 = { row: 41, plant: "plant 41", litres: 6 };
 export const bed42 = { row: 42, plant: "plant 42", litres: 0 };
 export const bed43 = { row: 43, plant: "plant 43", litres: 1 };
