@@ -1,4 +1,6 @@
 // Invented fixture for a live check. Not part of the app.
+export const north = 1;
+export const south = 2;
 export const bed1 = { row: 1, plant: "plant 1", litres: 1 };
 export const bed2 = { row: 2, plant: "plant 2", litres: 2 };
 export const bed3 = { row: 3, plant: "plant 3", litres: 3 };
