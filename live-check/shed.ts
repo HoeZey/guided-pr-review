@@ -1,0 +1,21 @@
+// Invented fixture: a file that is renamed in the first commit.
+export const bed100 = { row: 100, plant: "plant 100", litres: 2 };
+export const bed101 = { row: 101, plant: "plant 101", litres: 3 };
+export const bed102 = { row: 102, plant: "plant 102", litres: 4 };
+export const bed103 = { row: 103, plant: "plant 103", litres: 5 };
+export const bed104 = { row: 104, plant: "plant 104", litres: 6 };
+export const bed105 = { row: 105, plant: "plant 105", litres: 0 };
+export const bed106 = { row: 106, plant: "plant 106", litres: 1 };
+export const bed107 = { row: 107, plant: "plant 107", litres: 2 };
+export const bed108 = { row: 108, plant: "plant 108", litres: 3 };
+export const bed109 = { row: 109, plant: "plant 109", litres: 4 };
+export const bed110 = { row: 110, plant: "plant 110", litres: 5 };
+export const bed111 = { row: 111, plant: "plant 111", litres: 6 };
+export const bed112 = { row: 112, plant: "plant 112", litres: 0 };
+export const bed113 = { row: 113, plant: "plant 113", litres: 1 };
+export const bed114 = { row: 114, plant: "plant 114", litres: 2 };
+export const bed115 = { row: 115, plant: "plant 115", litres: 3 };
+export const bed116 = { row: 116, plant: "plant 116", litres: 4 };
+export const bed117 = { row: 117, plant: "plant 117", litres: 5 };
+export const bed118 = { row: 118, plant: "plant 118", litres: 6 };
+export const bed119 = { row: 119, plant: "plant 119", litres: 0 };

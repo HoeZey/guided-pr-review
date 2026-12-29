@@ -1,0 +1,21 @@
+// Invented fixture: a file that is renamed in the second commit.
+export const bed200 = { row: 200, plant: "plant 200", litres: 4 };
+export const bed201 = { row: 201, plant: "plant 201", litres: 5 };
+export const bed202 = { row: 202, plant: "plant 202", litres: 6 };
+export const bed203 = { row: 203, plant: "plant 203", litres: 0 };
+export const bed204 = { row: 204, plant: "plant 204", litres: 1 };
+export const bed205 = { row: 205, plant: "plant 205", litres: 2 };
+export const bed206 = { row: 206, plant: "plant 206", litres: 3 };
+export const bed207 = { row: 207, plant: "plant 207", litres: 4 };
+export const bed208 = { row: 208, plant: "plant 208", litres: 5 };
+export const bed209 = { row: 209, plant: "plant 209", litres: 6 };
+export const bed210 = { row: 210, plant: "plant 210", litres: 0 };
+export const bed211 = { row: 211, plant: "plant 211", litres: 1 };
+export const bed212 = { row: 212, plant: "plant 212", litres: 2 };
+export const bed213 = { row: 213, plant: "plant 213", litres: 3 };
+export const bed214 = { row: 214, plant: "plant 214", litres: 4 };
+export const bed215 = { row: 215, plant: "plant 215", litres: 5 };
+export const bed216 = { row: 216, plant: "plant 216", litres: 6 };
+export const bed217 = { row: 217, plant: "plant 217", litres: 0 };
+export const bed218 = { row: 218, plant: "plant 218", litres: 1 };
+export const bed219 = { row: 219, plant: "plant 219", litres: 2 };
